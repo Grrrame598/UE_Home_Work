@@ -9,6 +9,7 @@
 
 class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
+class UAISenseConfig_Damage;
 class UBehaviorTree;
 
 /**
@@ -31,10 +32,22 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "AI")
 	UBehaviorTree* BehaviorTreeAsset;
 
+	/** Лежит ли бот под огнём (для декоратора STUHasDamageDecorator) */
+	UFUNCTION(BlueprintPure, Category = "AI")
+	bool HasRecentDamage() const;
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 
-	/** Обновление чёрной доски по событию восприятия: пишем PlayerActor, когда враг замечен */
+	/** Признак «получал урон»: ставится Damage-sense, снимается по таймеру в OnTargetPerceptionUpdated */
+	bool bHasRecentDamage = false;
+
+	/** Сколько секунд считать урон «свежим» */
+	UPROPERTY(EditDefaultsOnly, Category = "AI")
+	float DamageMemoryTime = 5.f;
+
+	/** Когда урон был получен последний раз */
+	float LastDamageTime = 0.f;
 	UFUNCTION()
 	void OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus);
 
@@ -43,4 +56,8 @@ protected:
 
 	UPROPERTY()
 	UAISenseConfig_Sight* SightConfig;
+
+	/** Damage sense: даёт позицию стрелка, даже если стреляли из-за спины */
+	UPROPERTY()
+	UAISenseConfig_Damage* DamageConfig;
 };

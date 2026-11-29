@@ -7,6 +7,7 @@
 #include "AICharacter_Bot.generated.h"
 
 class UAIPatrollingComponent;
+class UAICoverComponent;
 
 /**
  * Патрульный бот. Маршрут ставится на инстансе в редакторе (AIPatrollingComponent::PatrollingPath),
@@ -22,7 +23,13 @@ public:
 
 	FORCEINLINE UAIPatrollingComponent* GetAIPatrollingComponent() const { return AIPatrollingComponent; }
 
+	FORCEINLINE UAICoverComponent* GetAICoverComponent() const { return AICoverComponent; }
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AI")
 	UAIPatrollingComponent* AIPatrollingComponent;
+
+	/** Поиск/бронь укрытий (этап E) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AI")
+	UAICoverComponent* AICoverComponent;
 };

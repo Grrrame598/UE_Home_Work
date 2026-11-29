@@ -5,7 +5,9 @@
 #include "BehaviorTree/BlackboardComponent.h"
 #include "BrainComponent.h"
 #include "Perception/AIPerceptionComponent.h"
+#include "Perception/AISense_Damage.h"
 #include "Perception/AISenseConfig_Sight.h"
+#include "Perception/AISenseConfig_Damage.h"
 #include "Types/AI/BlackboardKeys.h"
 
 AMyAIController::AMyAIController()
@@ -27,6 +29,12 @@ AMyAIController::AMyAIController()
 	SightConfig->DetectionByAffiliation.bDetectFriendlies = false;
 
 	AIPerceptionComponent->ConfigureSense(*SightConfig);
+
+	// Damage sense: сам по себе факт урона не даёт позицию стрелка, но StimulusLocation = точка попадания;
+	// направление на стрелка берётся из события OnTargetPerceptionUpdated. Радиус не задаём —
+	// Damage-сенс реагирует на UAISense_Damage::ReportDamageEvent, а не на радиус.
+	DamageConfig = CreateDefaultSubobject<UAISenseConfig_Damage>(TEXT("DamageConfig"));
+	AIPerceptionComponent->ConfigureSense(*DamageConfig);
 	AIPerceptionComponent->SetDominantSense(SightConfig->GetSenseImplementation());
 
 	AIPerceptionComponent->OnTargetPerceptionUpdated.AddDynamic(this, &AMyAIController::OnTargetPerceptionUpdated);
@@ -54,6 +62,19 @@ void AMyAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimu
 		return;
 	}
 
+	if (Stimulus.Type == UAISense::GetSenseID<UAISense_Damage>())
+	{
+		// Урон: StimulusLocation = точка попадания, Actor = тот, кто нанёс.
+		// Пишем стрелка в цель: даже если его не видно, бот пойдёт проверять точку и искать укрытие
+		bHasRecentDamage = true;
+		LastDamageTime = GetWorld()->GetTimeSeconds();
+
+		BB->SetValueAsObject(BlackboardKeys::PlayerActor, Actor);
+		BB->SetValueAsVector(BlackboardKeys::LastDamageLocation, Actor->GetActorLocation());
+		BB->SetValueAsBool(BlackboardKeys::IsInvestigating, true);
+		return;
+	}
+
 	if (Stimulus.WasSuccessfullySensed())
 	{
 		BB->SetValueAsObject(BlackboardKeys::PlayerActor, Actor);
@@ -67,4 +88,15 @@ void AMyAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimu
 	{
 		BB->SetValueAsBool(BlackboardKeys::IsInvestigating, true);
 	}
+}
+
+bool AMyAIController::HasRecentDamage() const
+{
+	if (!bHasRecentDamage)
+	{
+		return false;
+	}
+
+	// «Свежий» урон истекает сам: иначе бот будет бегать в укрытие вечно после одного попадания
+	return GetWorld() && (GetWorld()->GetTimeSeconds() - LastDamageTime) < DamageMemoryTime;
 }
