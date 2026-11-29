@@ -4,17 +4,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MyProjectCharacter.h"
+#include "Characters/MyPlayerCharacter.h"
 #include "AICharacter.generated.h"
 
 class UAIWeaponComponent;
 
 /**
- * AMyProjectCharacter + AI-настройки. Наследуемся от персонажа с командой, чтобы
- * Gameplay-логика игрока (экипировка) была доступна и боту на следующих этапах (этап D — UAIWeaponComponent).
+ * AMyPlayerCharacter + AI-настройки. Наследуемся от персонажа с командой, чтобы
+ * Gameplay-логика игрока (экипировка, атрибуты) была доступна и боту.
  */
 UCLASS()
-class MYPROJECT_API AAICharacter : public AMyProjectCharacter
+class MYPROJECT_API AAICharacter : public AMyPlayerCharacter
 {
 	GENERATED_BODY()
 
