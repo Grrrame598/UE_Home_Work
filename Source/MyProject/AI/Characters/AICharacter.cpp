@@ -1,5 +1,6 @@
 #include "AI/Characters/AICharacter.h"
 
+#include "Components/AIComponents/AIWeaponComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Types/MyProjectTypes.h"
@@ -8,6 +9,9 @@ AAICharacter::AAICharacter()
 {
 	// Бот в команде врага: AIPerception игрока видит его как enemy, и наоборот
 	SetTeamByEnum(static_cast<uint8>(ETeamID::Enemy));
+
+	// Оружие бота: спавн и выстрел, без слотов/кобуры (этап D)
+	AIWeaponComponent = CreateDefaultSubobject<UAIWeaponComponent>(TEXT("AIWeapon"));
 
 	// Автоповорот: сервисы/таски не крутят корпус вручную, движение само доворачивает персонажа
 	bUseControllerRotationYaw = false;

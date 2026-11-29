@@ -7,6 +7,8 @@
 #include "MyProjectCharacter.h"
 #include "AICharacter.generated.h"
 
+class UAIWeaponComponent;
+
 /**
  * AMyProjectCharacter + AI-настройки. Наследуемся от персонажа с командой, чтобы
  * Gameplay-логика игрока (экипировка) была доступна и боту на следующих этапах (этап D — UAIWeaponComponent).
@@ -18,4 +20,11 @@ class MYPROJECT_API AAICharacter : public AMyProjectCharacter
 
 public:
 	AAICharacter();
+
+	FORCEINLINE UAIWeaponComponent* GetAIWeaponComponent() const { return AIWeaponComponent; }
+
+protected:
+	/** Оружие бота: спавнит и стреляет (этап D). Появится раньше остальных компонентов — в BeginPlay */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AI")
+	UAIWeaponComponent* AIWeaponComponent;
 };
