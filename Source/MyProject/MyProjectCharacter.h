@@ -5,11 +5,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
+#include "GenericTeamAgentInterface.h"
+#include "Types/MyProjectTypes.h"
 #include "MyProjectCharacter.generated.h"
 
 
 UCLASS(config=Game)
-class AMyProjectCharacter : public ACharacter
+class AMyProjectCharacter : public ACharacter, public IGenericTeamAgentInterface
 {
 	GENERATED_BODY()
 
@@ -39,6 +41,19 @@ class AMyProjectCharacter : public ACharacter
 
 public:
 	AMyProjectCharacter();
+
+	/**
+	 * IGenericTeamAgentInterface: AI-перцепция определяет «свой/чужой» через этот интерфейс.
+	 * Игрок = ETeamID::Player, боты = ETeamID::Enemy; Sight-конфиг фильтрует по вражде.
+	 */
+	virtual FGenericTeamId GetGenericTeamId() const override { return TeamID; }
+
+	/** Переопределение интерфейса: смена команды через FGenericTeamId */
+	virtual void SetGenericTeamId(const FGenericTeamId& NewTeamID) override { TeamID = NewTeamID; }
+
+	/** Удобная обёртка по числовому ID (ETeamID) — не виртуальная */
+	void SetTeamByEnum(uint8 NewTeamID) { TeamID = FGenericTeamId(NewTeamID); }
+
 	
 
 protected:
@@ -56,6 +71,10 @@ protected:
 	
 	// To add mapping context
 	virtual void BeginPlay();
+
+protected:
+	/** Команда персонажа для AI-перцепции. Производные (бот) переопределяют в конструкторе */
+	FGenericTeamId TeamID = FGenericTeamId(static_cast<uint8>(ETeamID::Player));
 
 public:
 	/** Returns CameraBoom subobject **/
