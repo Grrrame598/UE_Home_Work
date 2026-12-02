@@ -13,7 +13,7 @@ class UBillboardComponent;
  * Укрытие. Поза = трансформ актора: персонаж встаёт в точку актора и смотрит его forward'ом
  * (в редакторе крутим стрелку так, чтобы forward был «спиной к стене»).
  */
-UCLASS()
+UCLASS(Blueprintable)
 class MYPROJECT_API ACoverPoint : public AActor
 {
 	GENERATED_BODY()

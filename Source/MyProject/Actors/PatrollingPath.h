@@ -26,9 +26,9 @@ public:
 
 	EPatrollingType GetPatrollingType() const { return PatrollingType; }
 
-protected:
-	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Instanced, Category = "Patrol")
-	TArray<APatrolPoint*> PatrolPoints;
+	/** Точки маршрута — отдельные акторы на карте, расставляются вручную */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Patrol")
+	TArray<TObjectPtr<APatrolPoint>> PatrolPoints;
 
 	/** Circle — по кругу, PingPong — маятник (направление меняется на концах маршрута) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Patrol")

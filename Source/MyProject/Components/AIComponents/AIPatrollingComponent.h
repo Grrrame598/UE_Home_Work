@@ -33,9 +33,12 @@ public:
 	FVector SelectNextWaypoint();
 
 protected:
-	/** Маршрут патрулирования (ставится на BP-персонаже в редакторе) */
+	/**
+	 * Маршрут патрулирования (ставится на BP-персонаже в редакторе).
+	 * EditInstanceOnly: объект карты нельзя задать в defaults, только на инстансе.
+	 */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Patrol")
-	APatrollingPath* PatrollingPath;
+	TObjectPtr<APatrollingPath> PatrollingPath;
 
 	/** Индекс точки, к которой идём сейчас */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Patrol")

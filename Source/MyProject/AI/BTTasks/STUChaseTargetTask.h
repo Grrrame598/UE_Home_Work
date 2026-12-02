@@ -37,5 +37,5 @@ protected:
 
 	/** Дистанция, с которой считается, что цель догнали */
 	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = "50.0"))
-	float AcceptanceRadius = 300.f;
+	float AcceptanceRadius = 150.f;
 };

@@ -11,6 +11,11 @@
  * зафиксировал попадание не более DamageMemoryTime секунд назад.
  * Abort Self: как только попали, дерево само снимает ветку и уходит в укрытие.
  */
+struct FSTUHasDamageMemory
+{
+	bool bLastHasDamage = false;
+};
+
 UCLASS()
 class MYPROJECT_API USTUHasDamageDecorator : public UBTDecorator
 {
@@ -20,5 +25,12 @@ public:
 	USTUHasDamageDecorator();
 
 	virtual bool CalculateRawConditionValue(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) const override;
+
+	/** Тик: без уведомлений от BB декоратор сам проверяет флаг урона и снимает ветку */
+	virtual void TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds) override;
+
+	virtual uint16 GetInstanceMemorySize() const override;
+
+public:
 	virtual FString GetStaticDescription() const override;
 };
