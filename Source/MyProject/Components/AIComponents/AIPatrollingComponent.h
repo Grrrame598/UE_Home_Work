@@ -35,9 +35,9 @@ public:
 protected:
 	/**
 	 * Маршрут патрулирования (ставится на BP-персонаже в редакторе).
-	 * EditInstanceOnly: объект карты нельзя задать в defaults, только на инстансе.
+	 * EditDefaultsOnly: маршрут выставляется в defaults BP_AIBot, а не на инстансе карты.
 	 */
-	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Patrol")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Patrol")
 	TObjectPtr<APatrollingPath> PatrollingPath;
 
 	/** Индекс точки, к которой идём сейчас */
