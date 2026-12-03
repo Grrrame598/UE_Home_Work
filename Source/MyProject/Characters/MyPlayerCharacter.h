@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
+#include "GenericTeamAgentInterface.h"
+#include "Types/MyProjectTypes.h"
 #include "MyPlayerCharacter.generated.h"
 
 /**
@@ -12,7 +14,7 @@
  * Каркас: ACharacter + SpringArm + Camera + ориентирование по движению.
  */
 UCLASS()
-class MYPROJECT_API AMyPlayerCharacter : public ACharacter
+class MYPROJECT_API AMyPlayerCharacter : public ACharacter, public IGenericTeamAgentInterface
 {
 	GENERATED_BODY()
 
@@ -34,6 +36,15 @@ class MYPROJECT_API AMyPlayerCharacter : public ACharacter
 
 public:
 	AMyPlayerCharacter();
+
+	/** IGenericTeamAgentInterface: AI-перцепция различает своих/чужих по этому ID (Player vs Enemy) */
+	virtual FGenericTeamId GetGenericTeamId() const override { return TeamID; }
+
+	/** Переопределение интерфейса: смена команды через FGenericTeamId */
+	virtual void SetGenericTeamId(const FGenericTeamId& NewTeamID) override { TeamID = NewTeamID; }
+
+	/** Удобная обёртка по числовому ID (ETeamID) — не виртуальная */
+	void SetTeamByEnum(uint8 NewTeamID) { TeamID = FGenericTeamId(NewTeamID); }
 
 	// --- B1: управление живёт в AMyPlayerController, он вызывает эти хендлеры ---
 
@@ -177,6 +188,9 @@ public:
 	/** Компонент атрибутов: HP и стамина (A3) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Components")
 	class UCharacterAttributesComponent* CharacterAttributesComponent;
+
+	/** Команда персонажа для AI-перцепции. Производные (бот) переопределяют в конструкторе */
+	FGenericTeamId TeamID = FGenericTeamId(static_cast<uint8>(ETeamID::Player));
 
 protected:
 	/** Режим стрейфа включён (персонаж с оружием: корпус по камере, ноги — в сторону движения) */
