@@ -1,6 +1,7 @@
 #include "Components/AIComponents/AIWeaponComponent.h"
 
 #include "Actors/Equipment/BaseWeapon.h"
+#include "Actors/Equipment/PickupWeapon.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "Types/MyProjectTypes.h"
@@ -22,7 +23,35 @@ void UAIWeaponComponent::BeginPlay()
 
 void UAIWeaponComponent::Equip()
 {
-	if (IsValid(CurrentWeapon) || !IsValid(WeaponClass))
+	EquipInternal(WeaponClass);
+}
+
+bool UAIWeaponComponent::PickupWeapon(APickupWeapon* Pickup)
+{
+	if (!IsValid(Pickup) || !Pickup->IsAvailable())
+	{
+		return false;
+	}
+
+	const TSubclassOf<ABaseWeapon> PickupClass = IsValid(Pickup->GetWeaponClass()) ? Pickup->GetWeaponClass() : WeaponClass;
+
+	if (!HasWeapon())
+	{
+		EquipInternal(PickupClass);
+	}
+
+	if (!HasWeapon())
+	{
+		return false;
+	}
+
+	Pickup->MarkPickedUp();
+	return true;
+}
+
+void UAIWeaponComponent::EquipInternal(TSubclassOf<ABaseWeapon> InWeaponClass)
+{
+	if (IsValid(CurrentWeapon) || !IsValid(InWeaponClass))
 	{
 		return;
 	}
@@ -39,7 +68,7 @@ void UAIWeaponComponent::Equip()
 	SpawnParams.Instigator = Character;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	CurrentWeapon = GetWorld()->SpawnActor<ABaseWeapon>(WeaponClass, Character->GetActorTransform(), SpawnParams);
+	CurrentWeapon = GetWorld()->SpawnActor<ABaseWeapon>(InWeaponClass, Character->GetActorTransform(), SpawnParams);
 
 	if (!IsValid(CurrentWeapon))
 	{

@@ -11,13 +11,52 @@ UAIPatrollingComponent::UAIPatrollingComponent()
 
 bool UAIPatrollingComponent::CanPatrol() const
 {
-	return IsValid(PatrollingPath) && PatrollingPath->GetPatrolPoints().Num() > 0;
+	if (!IsValid(PatrollingPath))
+	{
+		return false;
+	}
+
+	// Массив может быть непустым, но содержать только пустые элементы — тогда идти некуда (фидбек ДЗ №8, п.1)
+	for (APatrolPoint* Point : PatrollingPath->GetPatrolPoints())
+	{
+		if (IsValid(Point))
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 FVector UAIPatrollingComponent::GetWaypointLocation(int32 Index) const
 {
-	// Точки лежат внутри маршрута (Instanced), поэтому их мировая позиция — трансформ актёра + локальная позиция точки
-	return PatrollingPath->GetPatrolPoints()[Index]->GetActorLocation();
+	const TArray<APatrolPoint*>& Waypoints = IsValid(PatrollingPath) ? PatrollingPath->GetPatrolPoints() : TArray<APatrolPoint*>();
+
+	// Пустая точка в маршруте не должна валить игру: тихо откатываемся на позицию владельца
+	if (!Waypoints.IsValidIndex(Index) || !IsValid(Waypoints[Index]))
+	{
+		return IsValid(GetOwner()) ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+	}
+
+	return Waypoints[Index]->GetActorLocation();
+}
+
+int32 UAIPatrollingComponent::GetValidWaypointCount() const
+{
+	int32 Count = 0;
+
+	if (IsValid(PatrollingPath))
+	{
+		for (APatrolPoint* Point : PatrollingPath->GetPatrolPoints())
+		{
+			if (IsValid(Point))
+			{
+				++Count;
+			}
+		}
+	}
+
+	return Count;
 }
 
 FVector UAIPatrollingComponent::SelectClosestWaypoint()
@@ -35,6 +74,11 @@ FVector UAIPatrollingComponent::SelectClosestWaypoint()
 
 	for (int32 i = 0; i < Waypoints.Num(); ++i)
 	{
+		if (!IsValid(Waypoints[i]))
+		{
+			continue;
+		}
+
 		// Сравниваем квадраты расстояний: корень не нужен, а DistSquared дешевле Dist
 		const float SquaredDistance = FVector::DistSquared(OwnerLocation, GetWaypointLocation(i));
 
@@ -60,6 +104,10 @@ FVector UAIPatrollingComponent::SelectNextWaypoint()
 
 	const int32 LastIndex = PatrollingPath->GetPatrolPoints().Num() - 1;
 
+	if (!PatrollingPath->GetPatrolPoints().IsValidIndex(CurrentWaypointIndex))
+	{
+		CurrentWaypointIndex = 0;
+	}
 	if (PatrollingPath->GetPatrollingType() == EPatrollingType::PingPong && LastIndex > 0)
 	{
 		// Маятник: на концах маршрута разворачиваемся. LastIndex > 0 защищает от зацикливания на одной точке

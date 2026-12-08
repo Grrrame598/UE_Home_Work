@@ -23,6 +23,9 @@ namespace BlackboardKeys
 	/** Bool — у бота есть оружие в руках (проверяет UAIWeaponComponent) */
 	inline const FName HasWeapon = FName("HasWeapon");
 
+	/** Object (APickupWeapon*) — найденное на карте оружие (STUFindWeaponTask → STUPickupWeaponTask) */
+	inline const FName WeaponPickup = FName("WeaponPickup");
+
 	/** Bool — бот идёт по маршруту (нужен, чтобы не сбрасывать индекс waypoint на каждом входе в ветку) */
 	inline const FName IsPatrolling = FName("IsPatrolling");
 

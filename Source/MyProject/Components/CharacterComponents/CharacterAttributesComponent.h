@@ -89,17 +89,6 @@ protected:
 	                     AController* InstigatedBy, AActor* DamageCauser);
 
 private:
-	/** Радиальный урон (граната/бочка): переводим в общую обработку */
-	UFUNCTION()
-	void OnTakeRadialDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
-	                        FVector Origin, const FHitResult& HitInfo, AController* InstigatedBy, AActor* DamageCauser);
-
-	/** Точечный урон: переводим в общую обработку */
-	UFUNCTION()
-	void OnTakePointDamage(AActor* DamagedActor, float Damage, AController* InstigatedBy, FVector HitLocation,
-	                       UPrimitiveComponent* FHitComponent, FName BoneName, FVector ShotFromDirection,
-	                       const UDamageType* DamageType, AActor* DamageCauser);
-
 	float Health = 0.f;
 	float Stamina = 0.f;
 

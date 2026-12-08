@@ -23,10 +23,8 @@ void UCharacterAttributesComponent::BeginPlay()
 	if (AActor* Owner = GetOwner())
 	{
 		Owner->OnTakeAnyDamage.AddDynamic(this, &UCharacterAttributesComponent::OnTakeAnyDamage);
-		// Радиальный урон (граната, бочка) идёт через TakeDamage + OnTakeRadialDamage,
-		// OnTakeAnyDamage его не ловит — без этих подписок HP не уменьшается
-		Owner->OnTakePointDamage.AddDynamic(this, &UCharacterAttributesComponent::OnTakePointDamage);
-		Owner->OnTakeRadialDamage.AddDynamic(this, &UCharacterAttributesComponent::OnTakeRadialDamage);
+		// ВАЖНО: OnTakePointDamage/OnTakeRadialDamage НЕ подписываем — движок после них сам вызывает
+		// OnTakeAnyDamage (AActor::TakeDamage), иначе урон списывается дважды
 	}
 }
 
@@ -111,21 +109,7 @@ float UCharacterAttributesComponent::GetStaminaPercent() const
 	return MaxStamina > 0.f ? Stamina / MaxStamina : 0.f;
 }
 
-void UCharacterAttributesComponent::OnTakeRadialDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
-                                                      FVector Origin, const FHitResult& HitInfo,
-                                                      AController* InstigatedBy, AActor* DamageCauser)
-{
-	// Радиальный урон приходит только этим путём — переводим в общую обработку HP/урона
-	OnTakeAnyDamage(DamagedActor, Damage, DamageType, InstigatedBy, DamageCauser);
-}
-
-void UCharacterAttributesComponent::OnTakePointDamage(AActor* DamagedActor, float Damage, AController* InstigatedBy,
-                                                      FVector HitLocation, UPrimitiveComponent* FHitComponent,
-                                                      FName BoneName, FVector ShotFromDirection,
-                                                      const UDamageType* DamageType, AActor* DamageCauser)
-{
-	OnTakeAnyDamage(DamagedActor, Damage, DamageType, InstigatedBy, nullptr);
-}
+	/* Убраны осознанно: движок сам зовёт OnTakeAnyDamage после Point/Radial — иначе урон дважды (фидбек ДЗ №8, п.3) */
 
 void UCharacterAttributesComponent::OnTakeAnyDamage(AActor* DamagedActor, float Damage,
                                                     const UDamageType* DamageType,

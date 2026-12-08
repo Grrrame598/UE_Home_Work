@@ -32,12 +32,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Patrol")
 	FVector SelectNextWaypoint();
 
+	/** Сколько валидных (непустых) точек в маршруте */
+	UFUNCTION(BlueprintCallable, Category = "Patrol")
+	int32 GetValidWaypointCount() const;
+
 protected:
 	/**
-	 * Маршрут патрулирования (ставится на BP-персонаже в редакторе).
-	 * EditDefaultsOnly: маршрут выставляется в defaults BP_AIBot, а не на инстансе карты.
+	 * Маршрут патрулирования (ставится на конкретном экземпляре BP_AIBot на карте).
+	 * EditInstanceOnly: маршрут — актор карты, в defaults класса его задавать нельзя (фидбек ДЗ №8, п.1).
 	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Patrol")
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Patrol")
 	TObjectPtr<APatrollingPath> PatrollingPath;
 
 	/** Индекс точки, к которой идём сейчас */
