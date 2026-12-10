@@ -23,6 +23,10 @@
 #include "UObject/UObjectGlobals.h"
 #include "Components/CharacterComponents/CharacterEquipmentComponent.h"
 #include "Components/CharacterComponents/CharacterAttributesComponent.h"
+#include "Components/Movement/LedgeDetectorComponent.h"
+#include "Components/Movement/MyProjectMovementComponent.h"
+#include "Curves/CurveVector.h"
+#include "Animation/AnimMontage.h"
 #include "Actors/Interactive/InteractiveActor.h"
 #include "Actors/Equipment/RangeWeaponItem.h"
 #include "GameModes/MyPlayerController.h"
@@ -93,8 +97,15 @@ void AMyPlayerCharacter::ReloadWeapon()
 
 
 
-AMyPlayerCharacter::AMyPlayerCharacter()
+AMyPlayerCharacter::AMyPlayerCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UMyProjectMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
+	// ДЗ №9: свой movement-компонент (машина состояний мантла)
+	MyMovementComponent = Cast<UMyProjectMovementComponent>(GetCharacterMovement());
+
+	// ДЗ №9: детектор уступа для подтягивания
+	LedgeDetectorComponent = CreateDefaultSubobject<ULedgeDetectorComponent>(TEXT("LedgeDetector"));
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
@@ -364,6 +375,78 @@ bool AMyPlayerCharacter::CanJumpInternal_Implementation() const
 	}
 
 	return Super::CanJumpInternal_Implementation();
+}
+
+void AMyPlayerCharacter::Mantle(bool bForce)
+{
+	if (!(CanMantle() || bForce))
+	{
+		return;
+	}
+
+	if (!LedgeDetectorComponent || !MyMovementComponent || MyMovementComponent->IsMantling())
+	{
+		return;
+	}
+
+	FLedgeDescription LedgeDescription;
+	if (!LedgeDetectorComponent->DetectLedge(LedgeDescription))
+	{
+		return;
+	}
+
+	FMantlingMovementParameters MantlingParameters;
+	MantlingParameters.InitialLocation = GetActorLocation();
+	MantlingParameters.InitialRotation = GetActorRotation();
+	MantlingParameters.TargetLocation = LedgeDescription.Location;
+	MantlingParameters.TargetRotation = LedgeDescription.Rotation;
+
+	const float MantlingHeight = (MantlingParameters.TargetLocation - MantlingParameters.InitialLocation).Z;
+	const FMantlingSettings& MantlingSettings = GetMantlingSettings(MantlingHeight);
+
+	UCurveVector* MantlingCurve = MantlingSettings.MantlingCurve;
+	if (!IsValid(MantlingCurve))
+	{
+		UE_LOG(LogMyProject, Warning, TEXT("[Mantle] %s: не задана MantlingCurve в настройках мантла"), *GetName());
+		return;
+	}
+
+	float MinRange = 0.0f;
+	float MaxRange = 0.0f;
+	MantlingCurve->GetTimeRange(MinRange, MaxRange);
+
+	MantlingParameters.Duration = MaxRange - MinRange;
+	MantlingParameters.MantlingCurve = MantlingCurve;
+
+	const FVector2D SourceRange(MantlingSettings.MinHeight, MantlingSettings.MaxHeight);
+	const FVector2D TargetRange(MantlingSettings.MinHeightStartTime, MantlingSettings.MaxHeightStartTime);
+	MantlingParameters.StartTime = FMath::GetMappedRangeValueClamped(SourceRange, TargetRange, MantlingHeight);
+
+	MantlingParameters.InitialAnimationLocation = MantlingParameters.TargetLocation
+		- MantlingSettings.AnimationCorrectionZ * FVector::UpVector
+		+ MantlingSettings.AnimationCorrectionXY * LedgeDescription.LedgeNormal;
+
+	MyMovementComponent->StartMantle(MantlingParameters);
+
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+		{
+			AnimInstance->Montage_Play(MantlingSettings.MantlingMontage, 1.0f, EMontagePlayReturnType::Duration, MantlingParameters.StartTime);
+		}
+	}
+
+	UE_LOG(LogMyProject, Log, TEXT("[Mantle] %s: старт подтягивания, высота %.1f"), *GetName(), MantlingHeight);
+}
+
+bool AMyPlayerCharacter::CanMantle() const
+{
+	return !bIsCrouched && GetCharacterMovement()->IsMovingOnGround();
+}
+
+const FMantlingSettings& AMyPlayerCharacter::GetMantlingSettings(float LedgeHeight) const
+{
+	return LedgeHeight > LowMantleMaxHeight ? HighMantleSettings : LowMantleSettings;
 }
 
 bool AMyPlayerCharacter::CanSprint() const

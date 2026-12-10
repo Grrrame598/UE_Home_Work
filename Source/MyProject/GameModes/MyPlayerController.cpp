@@ -118,6 +118,10 @@ void AMyPlayerController::SetupInputComponent()
 	{
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &AMyPlayerController::OnCrouchToggle);
 	}
+	if (MantleAction)
+	{
+		EnhancedInputComponent->BindAction(MantleAction, ETriggerEvent::Started, this, &AMyPlayerController::OnMantle);
+	}
 	if (InteractAction)
 	{
 		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &AMyPlayerController::OnInteract);
@@ -183,6 +187,13 @@ void AMyPlayerController::EnsureInputDefaults()
 		InteractAction->ValueType = EInputActionValueType::Boolean;
 		InteractAction->bConsumeInput = false;
 	}
+	// ДЗ №9: подтягивание на уступ
+	if (!MantleAction)
+	{
+		MantleAction = NewObject<UInputAction>(this, TEXT("IA_Mantle"));
+		MantleAction->ValueType = EInputActionValueType::Boolean;
+		MantleAction->bConsumeInput = false;
+	}
 
 	if (!GroundMappingContext)
 	{
@@ -241,6 +252,9 @@ void AMyPlayerController::EnsureInputDefaults()
 
 		// Взаимодействие
 		GroundMappingContext->MapKey(InteractAction, EKeys::E);
+
+		// ДЗ №9: мантл (подтягивание на уступ)
+		GroundMappingContext->MapKey(MantleAction, EKeys::X);
 	}
 
 	// --- Плавание ---
@@ -416,6 +430,14 @@ void AMyPlayerController::OnCrouchToggle()
 	if (MyCharacter)
 	{
 		MyCharacter->ChangeCrouchState();
+	}
+}
+
+void AMyPlayerController::OnMantle()
+{
+	if (MyCharacter)
+	{
+		MyCharacter->Mantle();
 	}
 }
 

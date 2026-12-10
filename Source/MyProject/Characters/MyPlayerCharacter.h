@@ -13,6 +13,37 @@
  * Собственный персонаж для задания «Продвинутое перемещение» (плавание).
  * Каркас: ACharacter + SpringArm + Camera + ориентирование по движению.
  */
+
+/** Настройки мантла (подтягивание на уступ). Перенесено из After_02_04 в ДЗ №9. */
+USTRUCT(BlueprintType)
+struct FMantlingSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	class UAnimMontage* MantlingMontage = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	class UCurveVector* MantlingCurve = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float AnimationCorrectionXY = 65.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float AnimationCorrectionZ = 200.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MaxHeight = 200.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MinHeight = 100.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MaxHeightStartTime = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MinHeightStartTime = 0.5f;
+};
 UCLASS()
 class MYPROJECT_API AMyPlayerCharacter : public ACharacter, public IGenericTeamAgentInterface
 {
@@ -35,7 +66,7 @@ class MYPROJECT_API AMyPlayerCharacter : public ACharacter, public IGenericTeamA
 	float BaseWalkSpeed = 500.f;
 
 public:
-	AMyPlayerCharacter();
+	AMyPlayerCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	/** IGenericTeamAgentInterface: AI-перцепция различает своих/чужих по этому ID (Player vs Enemy) */
 	virtual FGenericTeamId GetGenericTeamId() const override { return TeamID; }
@@ -181,7 +212,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character | Movement")
 	bool IsStrafing() const { return bIsStrafing; }
 
-	/** Компонент экипировки: выдает оружие и переключает его наличие */
+	// ДЗ №9: мантл. Перенесено из After_02_04 (GCBaseCharacter + LedgeDetectorComponent).
+
+/** Компонент экипировки: выдает оружие и переключает его наличие */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Components")
 	class UCharacterEquipmentComponent* CharacterEquipmentComponent;
 
@@ -189,10 +222,38 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Components")
 	class UCharacterAttributesComponent* CharacterAttributesComponent;
 
+	/** ДЗ №9: подтягивание на уступ (mantle). bForce — пропустить CanMantle (вызов с сервера) */
+	void Mantle(bool bForce = false);
+
+	/** ДЗ №9: возвращает свой movement-компонент (машина состояний мантла) */
+	FORCEINLINE class UMyProjectMovementComponent* GetMyMovementComponent() const { return MyMovementComponent; }
+
 	/** Команда персонажа для AI-перцепции. Производные (бот) переопределяют в конструкторе */
 	FGenericTeamId TeamID = FGenericTeamId(static_cast<uint8>(ETeamID::Player));
 
 protected:
+	/** Можно ли сейчас подтянуться (нет активного мантла) */
+	bool CanMantle() const;
+
+	/** Выбор Low/High настроек мантла по высоте уступа */
+	const FMantlingSettings& GetMantlingSettings(float LedgeHeight) const;
+
+	/** ДЗ №9: кэш своего movement-компонента */
+	class UMyProjectMovementComponent* MyMovementComponent = nullptr;
+
+	/** ДЗ №9: детектор уступа для мантла */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement | Mantling")
+	class ULedgeDetectorComponent* LedgeDetectorComponent;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character | Movement | Mantling")
+	FMantlingSettings HighMantleSettings;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character | Movement | Mantling")
+	FMantlingSettings LowMantleSettings;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character | Movement | Mantling", meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float LowMantleMaxHeight = 125.0f;
+
 	/** Режим стрейфа включён (персонаж с оружием: корпус по камере, ноги — в сторону движения) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")
 	bool bIsStrafing = false;

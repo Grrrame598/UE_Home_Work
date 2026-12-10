@@ -50,6 +50,8 @@ protected:
 	void OnSprintStarted();
 	void OnSprintCompleted();
 	void OnCrouchToggle();
+	/** ДЗ №9: подтягивание на уступ (пробел у стены / отдельная кнопка) */
+	void OnMantle();
 	void OnInteract();
 	void OnFire();
 	void OnAltFire();
@@ -93,6 +95,9 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* CrouchAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	UInputAction* MantleAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* InteractAction;
