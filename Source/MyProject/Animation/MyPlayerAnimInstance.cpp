@@ -5,6 +5,7 @@
 #include "Components/CharacterComponents/CharacterEquipmentComponent.h"
 #include "GameFramework/Character.h"
 #include "Characters/MyPlayerCharacter.h"
+#include "Components/Movement/MyProjectMovementComponent.h"
 
 void UMyPlayerAnimInstance::NativeInitializeAnimation()
 {
@@ -48,6 +49,12 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// Спринт и присед (A2) — входы State Machine в ABP_Manny
 	bIsSprinting = CachedCharacter->IsSprinting();
 	bIsCrouching = CachedCharacter->bIsCrouched;
+
+	// ДЗ №9: мантл активен — граф обходит оружейный слой (иначе пистолетная поза перебивает монтаж)
+	if (const UMyProjectMovementComponent* MovementComponent = CachedCharacter->GetMyMovementComponent())
+	{
+		bIsMantling = MovementComponent->IsMantling();
+	}
 
 	// Аналог UKismetAnimationLibrary::CalculateDirection — чтобы не зависеть от нод шаблона в AnimGraph
 	Direction = 0.f;

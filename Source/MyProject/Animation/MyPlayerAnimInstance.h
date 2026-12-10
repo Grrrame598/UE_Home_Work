@@ -73,6 +73,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character animation")
 	bool bIsOutOfStamina = false;
 
+	/** Мантл (ДЗ №9): вход отключения оружейного слоя в графе. Пишет только C++. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character animation")
+	bool bIsMantling = false;
+
 public:
 	/** Обход (A2): GET-ноды C++-свойств в AnimBP не появляются. Чтение без публичного поля. */
 	UFUNCTION(BlueprintPure, Category = "Character animation")
@@ -83,4 +87,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Character animation")
 	bool IsOutOfStaminaForAnimGraph() const { return bIsOutOfStamina; }
+
+	/** ДЗ №9: подтягивание активно — граф обходит оружейный слой */
+	UFUNCTION(BlueprintPure, Category = "Character animation", meta = (BlueprintThreadSafe))
+	bool IsMantlingForAnimGraph() const { return bIsMantling; }
 };
