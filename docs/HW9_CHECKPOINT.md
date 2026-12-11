@@ -1,5 +1,32 @@
 # HW9 — Мультиплеер / репликация (чекпоинт)
 
+
+## 0. ГЛАВНЫЙ ВЫВОД СЕССИИ 11.12 (читать первым — сэкономит полдня)
+
+**«Пропали все фичи» вовсе не значит «сломался код». Сначала проверить ДВА ассета, потом трогать C++.**
+
+1. **`MAP_Default` → World Settings → GameMode Override ОБЯЗАН быть `BP_MyProjectGameMode`.**
+   Пустой Override = играется C++ `MyProjectGameMode` → спавнится чистый C++ `MyPlayerCharacter`
+   (в логе `owner=MyPlayerCharacter_0` **без `_C_`**), а не `BP_MyPlayerCharacter_C_0`.
+   Симптомы ровно такие: нет оружия (`ItemClasses=0`), нет HUD (`[HUD] не задан HUDWidgetClass`),
+   нет приседа/урона/интерфейса, при этом движение и плавание работают (это всё в C++).
+   **Пустой Override — это была НАША ошибка из теста 10.12, закоммиченная в `474ea7c`.** Так не делать.
+2. **Проверка одной командой:** в логе `Saved/Logs/MyProject.log` искать `[Equipment] BeginPlay: owner=…`.
+   `_0` без `_C_` → играется C++-класс, Override пуст. `BP_MyPlayerCharacter_C_0` → всё правильно.
+
+**Порядок диагностики «фичи пропали» (не дольше 2 минут):**
+`git status` (Content чист?) → GameMode Override в MAP_Default → имя owner в логе → потом уже логи C++.
+
+**Второй урок: DLL от исходников не зависит.** `Binaries/Win64/UnrealEditor-MyProject.dll` в `.gitignore`.
+После `git reset --hard` редактор продолжает крутить старую DLL → «откат не сработал».
+Правило: **любой откат/правка C++ = пересборка `scripts/build_hw9.ps1` при ЗАКРЫТОМ редакторе**
+(Live Coding иначе блокирует сборку: `Unable to build while Live Coding is active`).
+
+**Третий урок:** правки в BP (ItemClasses, HUDWidgetClass, LowMantleSettings) — только `Compile` + `Ctrl+S` + `Save All`.
+Проверка, что записалось: `Get-Item <путь>.uasset | Select LastWriteTime` — дата должна быть сегодняшней.
+Если дата старая, редактор ничего не сохранил, и PIE играет версию из git.
+
+
 Ветка: `Homework9` · папка: `C:\Users\FAZA-PC\Documents\Unreal Projects\MyProject_HW9` (git worktree)
 База: `Homework8` (36d0f75). Ветка `Homework8` в это время на ревью — не трогать.
 
