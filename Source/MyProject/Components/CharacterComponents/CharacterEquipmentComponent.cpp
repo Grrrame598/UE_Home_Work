@@ -18,12 +18,20 @@ void UCharacterEquipmentComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] BeginPlay: owner=%s, Role=%s"),
+		*GetNameSafe(GetOwner()), *UEnum::GetValueAsString(GetOwner() ? GetOwner()->GetLocalRole() : ROLE_None));
+
 	CachedCharacter = Cast<ACharacter>(GetOwner());
 	CreateLoadout();
 }
 
 void UCharacterEquipmentComponent::CreateLoadout()
 {
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] CreateLoadout: ItemClasses=%d, SideArmClass=%s, CachedCharacter=%s, Items=%d, bEquipOnStart=%d"),
+		ItemClasses.Num(), *GetNameSafe(SideArmClass),
+		CachedCharacter.IsValid() ? TEXT("valid") : TEXT("NULL"),
+		Items.Num(), bEquipOnStart ? 1 : 0);
+
 	// Обратная совместимость с ДЗ №5: в BP персонажа задан только SideArmClass
 	if (ItemClasses.Num() == 0 && SideArmClass)
 	{
@@ -32,6 +40,8 @@ void UCharacterEquipmentComponent::CreateLoadout()
 
 	if (!CachedCharacter.IsValid() || Items.Num() > 0)
 	{
+		UE_LOG(LogMyProject, Warning, TEXT("[Equipment] CreateLoadout early-return: CachedCharacter=%s, Items=%d"),
+			CachedCharacter.IsValid() ? TEXT("valid") : TEXT("NULL"), Items.Num());
 		return;
 	}
 
@@ -44,6 +54,7 @@ void UCharacterEquipmentComponent::CreateLoadout()
 	{
 		if (Pair.Key == EEquipableItemType::None || !Pair.Value)
 		{
+			UE_LOG(LogMyProject, Warning, TEXT("[Equipment] пропуск слота %d (нет класса)"), static_cast<int32>(Pair.Key));
 			continue;
 		}
 
@@ -55,12 +66,16 @@ void UCharacterEquipmentComponent::CreateLoadout()
 			continue;
 		}
 
+		UE_LOG(LogMyProject, Log, TEXT("[Equipment] заспавнен %s для слота %d"), *Item->GetName(), static_cast<int32>(Pair.Key));
+
 		Item->SetActorEnableCollision(false);
 		Items.Add(Pair.Key, Item);
 
 		// Пока не в руках — сразу в кобуру/на спину (или скрыто, если сокета нет)
 		UnequipItem(Pair.Key);
 	}
+
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] заспавнено предметов: %d, bEquipOnStart=%d"), Items.Num(), bEquipOnStart ? 1 : 0);
 
 	if (!bEquipOnStart)
 	{

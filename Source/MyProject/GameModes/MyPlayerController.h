@@ -31,6 +31,10 @@ protected:
 	virtual void OnUnPossess() override;
 	virtual void SetupInputComponent() override;
 
+	/** ДЗ №9: в UE5.5 OnPossess на клиенте НЕ вызывается (ClientRestart зовёт SetPawn напрямую).
+	 *  Переопределяем SetPawn, чтобы кэш MyCharacter обновлялся и на сервере, и на клиенте. */
+	virtual void SetPawn(APawn* InPawn) override;
+
 	/** Создаёт Input Action и Mapping Context в C++, если они не назначены в BP */
 	void EnsureInputDefaults();
 

@@ -39,7 +39,8 @@ void AMyPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 
-	MyCharacter = Cast<AMyPlayerCharacter>(InPawn);
+	// ДЗ №9: MyCharacter уже выставлен в SetPawn (вызывается из APlayerController::OnPossess
+	// до нас и из ClientRestart на клиенте). Здесь — только диагностика и контексты ввода.
 	UE_LOG(LogMyProject, Log, TEXT("[Controller] %s: управляет %s, LocalRole=%s, IsLocal=%d"),
 		*GetName(), *GetNameSafe(InPawn),
 		*UEnum::GetValueAsString(GetLocalRole()), IsLocalController() ? 1 : 0);
@@ -52,6 +53,15 @@ void AMyPlayerController::OnPossess(APawn* InPawn)
 
 	// Возможно, Pawn уже владел действиями до Possess — контексты добавляем и здесь
 	AddMappingContexts();
+}
+
+void AMyPlayerController::SetPawn(APawn* InPawn)
+{
+	Super::SetPawn(InPawn);
+
+	// ДЗ №9: кэш персонажа. SetPawn вызывается и на сервере (из OnPossess), и на клиенте
+	// (из ClientRestart_Implementation), в отличие от OnPossess, который в UE5.5 на клиенте НЕ зовётся.
+	MyCharacter = Cast<AMyPlayerCharacter>(InPawn);
 }
 
 void AMyPlayerController::OnUnPossess()

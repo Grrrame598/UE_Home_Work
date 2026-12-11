@@ -127,9 +127,9 @@ void UMyProjectMovementComponent::PhysicsRotation(float DeltaTime)
 
 float UMyProjectMovementComponent::GetMaxSpeed() const
 {
-	// ДЗ №9: UCharacterMovementComponent::GetMaxSpeed() на НЕ-авторитете возвращает 0,
-	// поэтому автономного клиента считаем через Super (там ветка ROLE_AutonomousProxy),
-	// а свои скорости (спринт/усталость) применяем только на сервере и симуляции.
+	// ДЗ №9: базовый UCharacterMovementComponent::GetMaxSpeed() на НЕ-авторитете возвращает 0,
+	// поэтому автономного клиента считаем через Super, а свои скорости (спринт/усталость —
+	// они уже восстановлены из FSavedMove::PrepMoveFor) применяем ВСЕГДА, для любой роли.
 	if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_AutonomousProxy)
 	{
 		return Super::GetMaxSpeed();
