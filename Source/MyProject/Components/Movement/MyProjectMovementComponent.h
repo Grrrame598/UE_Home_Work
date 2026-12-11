@@ -4,6 +4,33 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MyProjectMovementComponent.generated.h"
 
+/** Сохранённый ход с флагами спринта и мантла (Mov 01–03 из лекций). */
+class FSavedMove_MyProject : public FSavedMove_Character
+{
+public:
+	typedef FSavedMove_Character Super;
+
+	uint8 bSavedIsSprinting : 1;
+	uint8 bSavedIsMantling : 1;
+
+	virtual void Clear() override;
+	virtual uint8 GetCompressedFlags() const override;
+	virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override;
+	virtual void SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData) override;
+	virtual void PrepMoveFor(ACharacter* C) override;
+};
+
+/** Продвинутая клиентская предсказательная модель: отдаёт свой FSavedMove. */
+class FNetworkPredictionData_Client_MyProject : public FNetworkPredictionData_Client_Character
+{
+public:
+	FNetworkPredictionData_Client_MyProject(const UCharacterMovementComponent& ClientMovement);
+
+	typedef FNetworkPredictionData_Client_Character Super;
+
+	virtual FSavedMovePtr AllocateNewMove() override;
+};
+
 /** Параметры мантла (забраться на уступ). Перенесено из After_02_04. */
 USTRUCT()
 struct FMantlingMovementParameters
@@ -55,8 +82,11 @@ public:
 	virtual float GetMaxSpeed() const override;
 	bool IsMantling() const;
 
-	/** ДЗ №9: сюда позже придёт разбор compressed-флагов FSavedMove (спринт/мантл) */
+	/** ДЗ №9: сюда приходится разбор compressed-флагов FSavedMove (спринт/мантл) на сервере */
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
+
+	/** ДЗ №9: своя клиентская предсказательная модель (без неё флаги не уходят на сервер) */
+	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 
 protected:
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
@@ -72,6 +102,8 @@ protected:
 
 private:
 	bool bIsSprinting = false;
+	/** Разрешение на бросок мантла с сервера (ставится флагом из FSavedMove) */
+	bool bWantsToMantle = false;
 	bool bIsOutOfStamina = false;
 
 	FMantlingMovementParameters CurrentMantlingParameters;

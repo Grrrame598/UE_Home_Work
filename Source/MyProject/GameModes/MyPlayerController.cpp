@@ -15,6 +15,10 @@
 
 AMyPlayerController::AMyPlayerController()
 {
+	// ДЗ №9: контроллер обязан реплицироваться на своего владельца-клиента,
+	// иначе на клиенте нет local PC → IsLocalController()==false → ввод не биндится
+	bReplicates = true;
+
 	// Управление берём на себя в BeginPlay/SetupInputComponent, тик не нужен
 	bAutoManageActiveCameraTarget = true;
 }
@@ -22,6 +26,10 @@ AMyPlayerController::AMyPlayerController()
 void AMyPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+
+	UE_LOG(LogMyProject, Log, TEXT("[Controller] BeginPlay %s: LocalRole=%s, IsLocal=%d, NetMode=%d"),
+		*GetName(), *UEnum::GetValueAsString(GetLocalRole()), IsLocalController() ? 1 : 0,
+		(int32)GetNetMode());
 
 	EnsureInputDefaults();
 	AddMappingContexts();
@@ -32,7 +40,15 @@ void AMyPlayerController::OnPossess(APawn* InPawn)
 	Super::OnPossess(InPawn);
 
 	MyCharacter = Cast<AMyPlayerCharacter>(InPawn);
-	UE_LOG(LogMyProject, Log, TEXT("[Controller] %s: управляет %s"), *GetName(), *GetNameSafe(InPawn));
+	UE_LOG(LogMyProject, Log, TEXT("[Controller] %s: управляет %s, LocalRole=%s, IsLocal=%d"),
+		*GetName(), *GetNameSafe(InPawn),
+		*UEnum::GetValueAsString(GetLocalRole()), IsLocalController() ? 1 : 0);
+
+	// ДЗ №9: на клиенте контроллер может получить пешку раньше, чем приедет её реплицируемое состояние
+	if (MyCharacter && !MyCharacter->HasActorBegunPlay())
+	{
+		UE_LOG(LogMyProject, Warning, TEXT("[Controller] %s: пешка ещé не BeginPlay"), *GetName());
+	}
 
 	// Возможно, Pawn уже владел действиями до Possess — контексты добавляем и здесь
 	AddMappingContexts();
@@ -51,9 +67,12 @@ void AMyPlayerController::AddMappingContexts()
 		return;
 	}
 
-	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	ULocalPlayer* LP = GetLocalPlayer();
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = LP ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LP) : nullptr;
 	if (!Subsystem)
 	{
+		UE_LOG(LogMyProject, Error, TEXT("[Controller] %s: нет UEnhancedInputLocalPlayerSubsystem (LocalPlayer=%s)"),
+			*GetName(), LP ? TEXT("ок") : TEXT("NULL"));
 		return;
 	}
 

@@ -225,6 +225,16 @@ public:
 	/** ДЗ №9: подтягивание на уступ (mantle). bForce — пропустить CanMantle (вызов с сервера) */
 	void Mantle(bool bForce = false);
 
+	/** ДЗ №9: подтягивание идёт (флаг реплицируется, AnimBP гасит плавательный Control Rig) */
+	UFUNCTION(BlueprintPure, Category = "Character | Movement")
+	bool IsMantling() const { return bIsMantling; }
+
+	/** ДЗ №9: конец мантла — гасит реплицируемый флаг */
+	void SetMantlingFinished();
+
+	/** ДЗ №9: сетевая репликация (флаг мантла) */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 	/** ДЗ №9: возвращает свой movement-компонент (машина состояний мантла) */
 	FORCEINLINE class UMyProjectMovementComponent* GetMyMovementComponent() const { return MyMovementComponent; }
 
@@ -234,6 +244,13 @@ public:
 protected:
 	/** Можно ли сейчас подтянуться (нет активного мантла) */
 	bool CanMantle() const;
+
+	/** ДЗ №9: реплицируемый флаг мантла — включает монтаж на всех клиентах */
+	UFUNCTION()
+	void OnRep_IsMantling();
+
+	UPROPERTY(ReplicatedUsing = OnRep_IsMantling)
+	bool bIsMantling = false;
 
 	/** Выбор Low/High настроек мантла по высоте уступа */
 	const FMantlingSettings& GetMantlingSettings(float LedgeHeight) const;

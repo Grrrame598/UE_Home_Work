@@ -32,6 +32,7 @@
 #include "GameModes/MyPlayerController.h"
 #include "UI/MyHUD.h"
 #include "Engine/OverlapResult.h"
+#include "Net/UnrealNetwork.h"
 
 // ---------------------------------------------------------------------------
 // B1: тела оружейных хендлеров. Раньше лежали в MyPlayerCharacterWeapon.cpp,
@@ -100,6 +101,10 @@ void AMyPlayerCharacter::ReloadWeapon()
 AMyPlayerCharacter::AMyPlayerCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UMyProjectMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
+	// ДЗ №9: репликация персонажа (без неё клиент не получает autonomous-канал и ввод игнорируется)
+	bReplicates = true;
+	SetReplicateMovement(true);
+
 	// ДЗ №9: свой movement-компонент (машина состояний мантла)
 	MyMovementComponent = Cast<UMyProjectMovementComponent>(GetCharacterMovement());
 
@@ -377,6 +382,27 @@ bool AMyPlayerCharacter::CanJumpInternal_Implementation() const
 	return Super::CanJumpInternal_Implementation();
 }
 
+void AMyPlayerCharacter::OnRep_IsMantling()
+{
+	// Сюда приходят только клиенты (на сервере OnRep не вызывается)
+	UE_LOG(LogMyProject, Log, TEXT("[Mantle] %s: OnRep bIsMantling=%d, Role=%s"),
+		*GetName(), bIsMantling ? 1 : 0, *UEnum::GetValueAsString(GetLocalRole()));
+}
+
+void AMyPlayerCharacter::SetMantlingFinished()
+{
+	bIsMantling = false;
+	UE_LOG(LogMyProject, Log, TEXT("[Mantle] %s: завершён, Role=%s"),
+		*GetName(), *UEnum::GetValueAsString(GetLocalRole()));
+}
+
+void AMyPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AMyPlayerCharacter, bIsMantling);
+}
+
 void AMyPlayerCharacter::Mantle(bool bForce)
 {
 	if (!(CanMantle() || bForce))
@@ -428,6 +454,9 @@ void AMyPlayerCharacter::Mantle(bool bForce)
 
 	MyMovementComponent->StartMantle(MantlingParameters);
 
+	// ДЗ №9: флаг реплицируется на клиентов; на сервере OnRep не вызывается — логику держим явно
+	bIsMantling = true;
+
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
@@ -471,7 +500,11 @@ void AMyPlayerCharacter::StartSprint()
 	}
 
 	bIsSprinting = true;
-	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+	// ДЗ №9: скорость ставит сам компонент через GetMaxSpeed и флаг уходит на сервер в FSavedMove
+	if (MyMovementComponent)
+	{
+		MyMovementComponent->SetSprinting(true);
+	}
 	if (CharacterAttributesComponent)
 	{
 		CharacterAttributesComponent->SetSprinting(true);
@@ -482,7 +515,11 @@ void AMyPlayerCharacter::StartSprint()
 void AMyPlayerCharacter::ApplySpeedMultiplier(float Multiplier)
 {
 	const float NewSpeed = BaseWalkSpeed * FMath::Clamp(Multiplier, 0.1f, 1.f);
-	GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : NewSpeed;
+	// ДЗ №9: MaxWalkSpeed — реплицируемое свойство компонента, пишем только на сервере
+	if (HasAuthority())
+	{
+		GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : NewSpeed;
+	}
 	UE_LOG(LogMyProject, Log, TEXT("[Movement] %s скорость ходьбы %.0f (множитель %.2f)"),
 	       *GetName(), NewSpeed, Multiplier);
 }
@@ -495,7 +532,13 @@ void AMyPlayerCharacter::StopSprint()
 	}
 
 	bIsSprinting = false;
-	GetCharacterMovement()->MaxWalkSpeed = BaseWalkSpeed;
+	// ДЗ №9: спринт гаснет через компонент (он же чистит флаг на сервере)
+	if (MyMovementComponent)
+	{
+		MyMovementComponent->SetSprinting(false);
+	}
+	// ДЗ №9: MaxWalkSpeed здесь НЕ трогаем — иначе затирается значение из BP (клиент теряет скорость);
+	// скорость спринта/усталости считает GetMaxSpeed() в movement-компоненте
 	if (CharacterAttributesComponent)
 	{
 		CharacterAttributesComponent->SetSprinting(false);
