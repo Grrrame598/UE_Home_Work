@@ -39,6 +39,58 @@
 // файл удалён при переносе ввода в AMyPlayerController — методы потерялись.
 // ---------------------------------------------------------------------------
 
+void AMyPlayerCharacter::PlayCharacterFireMontage(UAnimMontage* Montage)
+{
+	if (Montage && GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			AnimInstance->Montage_Play(Montage);
+		}
+	}
+}
+
+void AMyPlayerCharacter::PlayWeaponFireMontageForEveryone()
+{
+	if (CharacterEquipmentComponent)
+	{
+		if (ARangeWeaponItem* Weapon = Cast<ARangeWeaponItem>(CharacterEquipmentComponent->GetCurrentWeapon()))
+		{
+			PlayCharacterFireMontage(Weapon->GetCharacterFireMontage());
+		}
+	}
+}
+
+void AMyPlayerCharacter::OnEquipmentSlotChanged()
+{
+	if (!CharacterEquipmentComponent)
+	{
+		return;
+	}
+
+	SetStrafeMode(CharacterEquipmentComponent->IsEquipped());
+
+	if (AMyPlayerController* PC = Cast<AMyPlayerController>(GetController()))
+	{
+		if (AMyHUD* MyHud = Cast<AMyHUD>(PC->GetHUD()))
+		{
+			MyHud->RefreshWeapon();
+		}
+	}
+}
+
+void AMyPlayerCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+
+	// РЕПЛИКАЦИЯ: SetAutonomousProxy(true) сервер учитывает только если у владельца уже есть
+	// Controller (иначе RemoteRole останется SimulatedProxy). Здесь Controller точно есть.
+	if (CharacterEquipmentComponent)
+	{
+		CharacterEquipmentComponent->RefreshOwnershipForAutonomousProxy();
+	}
+}
+
 void AMyPlayerCharacter::Fire()
 {
 	if (CharacterEquipmentComponent)

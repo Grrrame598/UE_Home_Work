@@ -26,7 +26,22 @@ class MYPROJECT_API ARangeWeaponItem : public ABaseWeapon
 public:
 	ARangeWeaponItem();
 
+	/** ДЗ №9: оружием управляет локальный игрок либо listen-сервер, он же автор выстрела */
+	bool IsControlledByLocalPlayer() const;
+
 	virtual void Shot() override;
+
+	/**
+	 * ДЗ №9: клиент стреляет только на сервер — там трасса и урон,
+	 * а всем остальным выстрел приезжает через LastShotsInfo (OnRep).
+	 */
+	virtual void ServerShot_Implementation(const TArray<FShotInfo>& ShotsInfo) override;
+
+	/** ДЗ №9: патроны в обойме реплицируются всем (HUD и анимация перезарядки) */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UFUNCTION()
+	void OnRep_AmmoInMag();
 
 	/** Альтернативный выстрел: снаряд из подствольника, летит по баллистике */
 	virtual void AltShot() override;
@@ -73,8 +88,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Ammo", meta = (ClampMin = "1"))
 	int32 MagSize = 12;
 
-	/** Стартовое количество патронов в обойме */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Ammo", meta = (ClampMin = "0"))
+	/** Стартовое количество патронов в обойме (дальше меняется только на сервере) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_AmmoInMag, Category = "Weapon|Ammo", meta = (ClampMin = "0"))
 	int32 AmmoInMag = 12;
 
 	/** Запас патронов (не используется, пока bInfiniteReserve = true) */
@@ -104,7 +119,7 @@ protected:
 	FTimerHandle ReloadTimerHandle;
 
 	/** Реальная перезарядка по таймеру */
-	void FinishReload();
+	virtual void FinishReload();
 
 	/** Меняет обойму и рассылает OnAmmoChanged */
 	void SetAmmoInMag(int32 NewAmmo);
@@ -121,6 +136,12 @@ protected:
 	/** Монтаж выстрела на персонаже (руки/корпус) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animations")
 	UAnimMontage* CharacterFireMontage = nullptr;
+
+public:
+	/** ДЗ №9: монтаж стрельбы персонажа — чтобы проигрывался у всех (OnRep оружия) */
+	UAnimMontage* GetCharacterFireMontage() const { return CharacterFireMontage; }
+
+protected:
 
 	/** Подствольник: точка спавна снаряда (позиция подбирается в BP) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon|Components")

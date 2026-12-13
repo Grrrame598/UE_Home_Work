@@ -5,24 +5,40 @@
 #include "MyProject.h"
 #include "Actors/Equipment/BaseWeapon.h"
 #include "Actors/Equipment/EquipableItem.h"
+#include "Characters/MyPlayerCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "Net/UnrealNetwork.h"
 
 UCharacterEquipmentComponent::UCharacterEquipmentComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	// Компонент держит реплицируемое состояние (слот) — без этого RPC и OnRep не работают
+	SetIsReplicatedByDefault(true);
 }
 
 void UCharacterEquipmentComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	UE_LOG(LogMyProject, Log, TEXT("[Equipment] BeginPlay: owner=%s, Role=%s"),
-		*GetNameSafe(GetOwner()), *UEnum::GetValueAsString(GetOwner() ? GetOwner()->GetLocalRole() : ROLE_None));
-
 	CachedCharacter = Cast<ACharacter>(GetOwner());
-	CreateLoadout();
+
+	// ДЗ №9: на АВТОНОМНОМ клиенте тоже нужен лоадаут: иначе на его машине вообще нет акторов оружия
+	// (серверные копии со спавном в авторитетной пешке к нему не приезжают).
+	// Предмет тогда живёт в двух экземплярах по мирам, но Owner у обоих — этот же персонаж.
+	if (!GetOwner() || GetOwner()->HasAuthority() || GetOwnerRole() == ROLE_AutonomousProxy)
+	{
+		CreateLoadout();
+		// CurrentSlot мог приехать репликой ДО этого момента: OnRep тогда отработал на пустых Items.
+		// Сейчас предметы есть — применяем слот ещё раз (иначе стартовое оружие не в руках до смены).
+		OnRep_CurrentSlot();
+		return;
+	}
+
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] BeginPlay: SimulatedProxy — ждём реплику (%s)"), *GetNameSafe(GetOwner()));
+	OnRep_CurrentSlot();
 }
 
 void UCharacterEquipmentComponent::CreateLoadout()
@@ -66,6 +82,17 @@ void UCharacterEquipmentComponent::CreateLoadout()
 			continue;
 		}
 
+		// ДЗ №9: оружие реплицируется и является автономным прокси у своей пешки.
+		// Без этого Server RPC оружия (ServerShot) молча не дойдёт до сервера.
+		if (GetOwner() && GetOwner()->HasAuthority())
+		{
+			Item->SetReplicates(true);
+			Item->SetAutonomousProxy(true);
+		}
+
+		UE_LOG(LogMyProject, Log, TEXT("[Equipment] %s: after spawn bReplicates=%d, Role=%s"),
+			*Item->GetName(), Item->GetIsReplicated() ? 1 : 0, *UEnum::GetValueAsString(Item->GetLocalRole()));
+
 		UE_LOG(LogMyProject, Log, TEXT("[Equipment] заспавнен %s для слота %d"), *Item->GetName(), static_cast<int32>(Pair.Key));
 
 		Item->SetActorEnableCollision(false);
@@ -77,6 +104,25 @@ void UCharacterEquipmentComponent::CreateLoadout()
 
 	UE_LOG(LogMyProject, Log, TEXT("[Equipment] заспавнено предметов: %d, bEquipOnStart=%d"), Items.Num(), bEquipOnStart ? 1 : 0);
 
+	// Клиент (в т.ч. автономный со своим лоадаутом): у него есть только СВОИ копии предметов
+	// (спавн сервера в чужих мирах не виден), поэтому просто берём в руки слот, приехавший репликацией.
+	if (!GetOwner() || GetOwnerRole() != ROLE_Authority)
+	{
+		// CurrentSlot ещё не пришёл (=None) → OnRep сработает вхолостую. Берём слот сами,
+		// иначе у клиента оружие вне рук до первой смены Q.
+		if (bEquipOnStart && CurrentSlot == EEquipableItemType::None)
+		{
+			const TArray<EEquipableItemType> ClientSlots = GetSlotOrder();
+
+			if (ClientSlots.Num() > 0)
+			{
+				CurrentSlot = ClientSlots.Contains(EEquipableItemType::Pistol) ? EEquipableItemType::Pistol : ClientSlots[0];
+			}
+		}
+
+		OnRep_CurrentSlot();
+		return;
+	}
 	if (!bEquipOnStart)
 	{
 		return;
@@ -105,10 +151,64 @@ void UCharacterEquipmentComponent::Equip()
 			return;
 		}
 
-		CurrentSlot = Slots[0];
+		ApplySlot(Slots[0]);
+		return;
 	}
 
-	EquipItem(CurrentSlot);
+	ApplySlot(CurrentSlot);
+}
+
+void UCharacterEquipmentComponent::RefreshOwnershipForAutonomousProxy()
+{
+	// На сервере и на авто��омном клиенте. Главное — сервер: только он выставляет RemoteRole.
+	if (!GetOwner() || GetOwnerRole() == ROLE_SimulatedProxy)
+	{
+		return;
+	}
+
+	// Предметов ещё нет (CreateLoadout не отработал) — цепочку не трогаем, иначе слетит фильтр релевантности
+	if (Items.Num() == 0)
+	{
+		return;
+	}
+
+	AActor* OwnerActor = GetOwner();
+
+	for (const TPair<EEquipableItemType, TObjectPtr<AEquipableItem>>& Pair : Items)
+	{
+		AEquipableItem* Item = Pair.Value;
+
+		if (!IsValid(Item))
+		{
+			continue;
+		}
+
+		// Owner уже тот же — SetOwner выходит раньше проверки на AP, поэтому снимаем и ставим заново:
+		// это попадает в список изменённых акторов и роль уйдёт клиенту в этом же тике.
+		Item->SetOwner(nullptr);
+		Item->SetOwner(OwnerActor);
+		Item->SetAutonomousProxy(true);
+	}
+
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] Owner/AP обновлён для %d предметов (%s), Server=%d"),
+		Items.Num(), *GetNameSafe(OwnerActor), GetOwner()->HasAuthority() ? 1 : 0);
+}
+
+void UCharacterEquipmentComponent::ApplySlot(EEquipableItemType ItemType)
+{
+	// Несерверный владелец (автономный клиент) не меняет состояние сам — отправляет запрос
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		if (GetOwnerRole() == ROLE_AutonomousProxy)
+		{
+			ServerEquipItemInSlot(ItemType);
+		}
+
+		return;
+	}
+
+	CurrentSlot = ItemType;
+	EquipItem(ItemType);
 	bIsEquipped = true;
 }
 
@@ -119,13 +219,28 @@ void UCharacterEquipmentComponent::Unequip()
 		return;
 	}
 
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		if (GetOwnerRole() == ROLE_AutonomousProxy)
+		{
+			ServerEquipItemInSlot(EEquipableItemType::None);
+		}
+
+		return;
+	}
+
 	UnequipItem(CurrentSlot);
 	bIsEquipped = false;
+	CurrentSlot = EEquipableItemType::None;
 }
 
 void UCharacterEquipmentComponent::SwitchToNextWeapon()
 {
 	const TArray<EEquipableItemType> Slots = GetSlotOrder();
+
+	// ЗОНД 13.12: сколько слотов видит клиент и какой сейчас выбран
+	UE_LOG(LogMyProject, Log, TEXT("[ZOND] SwitchToNextWeapon: Slots=%d, CurrentSlot=%d, Items=%d, OwnerRole=%s"),
+		Slots.Num(), static_cast<int32>(CurrentSlot), Items.Num(), *UEnum::GetValueAsString(GetOwnerRole()));
 
 	if (Slots.Num() == 0)
 	{
@@ -142,15 +257,7 @@ void UCharacterEquipmentComponent::SwitchToNextWeapon()
 	const int32 CurrentIndex = Slots.IndexOfByKey(CurrentSlot);
 	const EEquipableItemType NextSlot = Slots[(CurrentIndex + 1) % Slots.Num()];
 
-	// Старое оружие уходит в кобуру/на спину, новое берём в руки
-	if (bIsEquipped && CurrentSlot != EEquipableItemType::None && CurrentSlot != NextSlot)
-	{
-		UnequipItem(CurrentSlot);
-	}
-
-	CurrentSlot = NextSlot;
-	EquipItem(CurrentSlot);
-	bIsEquipped = true;
+	ApplySlot(NextSlot);
 }
 
 void UCharacterEquipmentComponent::EquipItem(EEquipableItemType ItemType)
@@ -194,6 +301,59 @@ void UCharacterEquipmentComponent::UnequipItem(EEquipableItemType ItemType)
 	Item->SetActorHiddenInGame(true);
 }
 
+void UCharacterEquipmentComponent::RefreshItemsFromReplicated()
+{
+	// На сервере предметы уже в Items (спавн), на клиенте их надо найти среди акторов мира
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	TArray<AEquipableItem*> Found;
+	for (TActorIterator<AEquipableItem> It(World); It; ++It)
+	{
+		AEquipableItem* Item = *It;
+		// ЗОНД 13.12: видим всё, что вообще дошло репликацией в клиентский мир,
+		// и почему отбраковывается (Owner не приехал / ItemType=None / скрыт).
+		UE_LOG(LogMyProject, Log, TEXT("[Equipment] кандидат %s: Owner=%s (наш %s), Type=%d, bRep=%d, Hidden=%d, Role=%s"),
+			*GetNameSafe(Item), *GetNameSafe(Item ? Item->GetOwner() : nullptr), *GetNameSafe(GetOwner()),
+			Item ? static_cast<int32>(Item->GetItemType()) : -1,
+			Item && Item->GetIsReplicated() ? 1 : 0,
+			Item && Item->IsHidden() ? 1 : 0,
+			Item ? *UEnum::GetValueAsString(Item->GetLocalRole()) : TEXT("null"));
+		if (IsValid(Item) && Item->GetOwner() == GetOwner())
+		{
+			Found.Add(Item);
+		}
+	}
+
+	for (AEquipableItem* Item : Found)
+	{
+		const EEquipableItemType ItemType = Item->GetItemType();
+		if (ItemType == EEquipableItemType::None)
+		{
+			continue;
+		}
+
+		// Приоритет у своего (AutonomousProxy) актора: RPC выстрела уходит только с него
+		TObjectPtr<AEquipableItem>& Slot = Items.FindOrAdd(ItemType);
+		if (!Slot || Item->GetLocalRole() == ROLE_AutonomousProxy)
+		{
+			Slot = Item;
+		}
+	}
+
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] клиент подобрал предметов: %d для %s, Role=%s"),
+		Items.Num(), *GetNameSafe(GetOwner()),
+		*UEnum::GetValueAsString(GetOwnerRole()));
+}
+
 AEquipableItem* UCharacterEquipmentComponent::GetItem(EEquipableItemType ItemType) const
 {
 	const TObjectPtr<AEquipableItem>* Found = Items.Find(ItemType);
@@ -231,6 +391,64 @@ TArray<EEquipableItemType> UCharacterEquipmentComponent::GetSlotOrder() const
 	return Slots;
 }
 
+void UCharacterEquipmentComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME_CONDITION(UCharacterEquipmentComponent, CurrentSlot, COND_None);
+}
+
+void UCharacterEquipmentComponent::OnRep_CurrentSlot()
+{
+	// На клиентах: старое оружие в кобуру, новое в руки (без RPC — вызвано репликацией)
+	if (!CachedCharacter.IsValid())
+	{
+		return;
+	}
+
+	RefreshItemsFromReplicated();
+
+	for (const TPair<EEquipableItemType, TObjectPtr<AEquipableItem>>& Pair : Items)
+	{
+		if (Pair.Key == CurrentSlot)
+		{
+			continue;
+		}
+
+		UnequipItem(Pair.Key);
+	}
+
+	EquipItem(CurrentSlot);
+	bIsEquipped = CurrentSlot != EEquipableItemType::None;
+
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] OnRep CurrentSlot=%d (role=%s) для %s"),
+		static_cast<int32>(CurrentSlot),
+		*UEnum::GetValueAsString(GetOwnerRole()), *GetNameSafe(GetOwner()));
+
+	// Стрейф/HUD перечитывают позу — и по локальному вводу, и по репликации
+	if (AMyPlayerCharacter* Character = Cast<AMyPlayerCharacter>(GetOwner()))
+	{
+		Character->OnEquipmentSlotChanged();
+	}
+}
+
+void UCharacterEquipmentComponent::ServerEquipItemInSlot_Implementation(EEquipableItemType ItemType)
+{
+	// Сервер — владелец состояния: меняет слот, дальше репликация разносит его всем, включая стрелка
+	if (ItemType != EEquipableItemType::None && !GetItem(ItemType))
+	{
+		return;
+	}
+
+	if (CurrentSlot == ItemType)
+	{
+		return;
+	}
+
+	CurrentSlot = ItemType;
+	OnRep_CurrentSlot();
+}
+
 void UCharacterEquipmentComponent::ToggleEquip()
 {
 	if (bIsEquipped)
@@ -245,6 +463,11 @@ void UCharacterEquipmentComponent::ToggleEquip()
 
 void UCharacterEquipmentComponent::Fire()
 {
+	// ЗОНД 13.12: где рвётся цепочка ввод -> персонаж -> компонент -> оружие
+	UE_LOG(LogMyProject, Log, TEXT("[ZOND] Equipment::Fire: Equipped=%d, Slot=%d, Items=%d, Weapon=%s, OwnerRole=%s"),
+		bIsEquipped ? 1 : 0, static_cast<int32>(CurrentSlot), Items.Num(),
+		*GetNameSafe(GetCurrentWeapon()), *UEnum::GetValueAsString(GetOwnerRole()));
+
 	if (bIsEquipped)
 	{
 		if (ABaseWeapon* Weapon = GetCurrentWeapon())

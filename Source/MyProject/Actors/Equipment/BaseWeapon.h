@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Actors/Equipment/EquipableItem.h"
 #include "Types/MyProjectTypes.h"
+#include "Types/MyProjectShotInfo.h"
 #include "BaseWeapon.generated.h"
 
 class USkeletalMeshComponent;
@@ -28,6 +29,17 @@ public:
 	/** Базовый выстрел: трасса + урон + эффекты. Вызывается из персонажа */
 	UFUNCTION(BlueprintCallable, Category = "Weapon")
 	virtual void Shot();
+
+	/** ДЗ №9: серверный вызов выстрела с клиента (Reliable: выстрел не должен теряться) */
+	UFUNCTION(Server, Reliable)
+	void ServerShot(const TArray<FShotInfo>& ShotsInfo);
+
+	/** ДЗ №9: последние выстрелы (реплицируются всем) — на клиентах проигрываются в OnRep */
+	UFUNCTION()
+	void OnRep_LastShotsInfo();
+
+	/** ДЗ №9: репликация выстрелов */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/**
 	 * Альтернативный выстрел (ПКМ). База ничего не делает:
@@ -59,11 +71,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Shot")
 	EShotOrigin ShotOriginType = EShotOrigin::Camera;
 
+	/**
+	 * ДЗ №9: выстрелы, которые надо проиграть всем.
+	 * Сервер пишет сюда (и в OnRep на клиентах) — COND_SkipOwner: стрелок уже видел выстрел локально.
+	 */
+	UPROPERTY(ReplicatedUsing = OnRep_LastShotsInfo)
+	TArray<FShotInfo> LastShotsInfo;
+
+
 public:
 	/** Переключает тип выстрела: камера <-> дуло */
 	UFUNCTION(BlueprintCallable, Category = "Weapon")
 	void ToggleShotOrigin();
-
 	/** Текущий тип выстрела */
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	EShotOrigin GetShotOriginType() const { return ShotOriginType; }

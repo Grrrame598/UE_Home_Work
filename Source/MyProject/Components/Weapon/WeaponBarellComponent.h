@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
+#include "Types/MyProjectShotInfo.h"
 #include "WeaponBarellComponent.generated.h"
 
 class UNiagaraSystem;
@@ -30,6 +31,18 @@ public:
 	 * @param InstigatorController Контроллер стрелка (нужен для ApplyDamage — кто нанёс урон)
 	 */
 	void Shot(const FVector& ShotStart, const FVector& ShotDirection, AController* InstigatorController);
+
+	/**
+	 * ДЗ №9: выстрел по готовой информации (сервер и клиенты воспроизводят его из LastShotsInfo).
+	 * Без урона — урон наносит только сервер, см. MakeShotInfo/ProcessShotDamage.
+	 */
+	void PlayShotFX(const FShotInfo& ShotInfo);
+
+	/** ДЗ №9: собирает квантованную информацию одного выстрела (отправляется на сервер) */
+	FShotInfo MakeShotInfo(const FVector& ShotStart, const FVector& ShotDirection) const;
+
+	/** ДЗ №9: только на сервере — трасса + урон по попаданню */
+	void ProcessShotDamage(const FShotInfo& ShotInfo, AController* InstigatorController);
 
 protected:
 	/** Дальность стрельбы, см */

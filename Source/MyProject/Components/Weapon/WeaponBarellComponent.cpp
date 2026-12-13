@@ -17,6 +17,63 @@ UWeaponBarellComponent::UWeaponBarellComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
+FShotInfo UWeaponBarellComponent::MakeShotInfo(const FVector& ShotStart, const FVector& ShotDirection) const
+{
+	FShotInfo ShotInfo;
+	ShotInfo = FShotInfo(ShotStart, ShotDirection.GetSafeNormal());
+	return ShotInfo;
+}
+
+void UWeaponBarellComponent::ProcessShotDamage(const FShotInfo& ShotInfo, AController* InstigatorController)
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World))
+	{
+		return;
+	}
+
+	const FVector TraceStart = ShotInfo.GetLocation();
+	const FVector Direction = ShotInfo.GetDirection().GetSafeNormal();
+	const FVector TraceFinish = TraceStart + Direction * FiringRange;
+
+	FCollisionQueryParams QueryParams(FName(TEXT("WeaponShotDamage")), false, GetOwner());
+	if (InstigatorController && InstigatorController->GetPawn())
+	{
+		QueryParams.AddIgnoredActor(InstigatorController->GetPawn());
+	}
+
+	FHitResult HitResult;
+	const bool bHasHit = World->LineTraceSingleByChannel(HitResult, TraceStart, TraceFinish, ECC_Bullet, QueryParams);
+
+	if (bHasHit && IsValid(HitResult.GetActor()))
+	{
+		UGameplayStatics::ApplyDamage(HitResult.GetActor(), DamageAmount, InstigatorController, GetOwner(), UDamageType::StaticClass());
+	}
+}
+
+void UWeaponBarellComponent::PlayShotFX(const FShotInfo& ShotInfo)
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World))
+	{
+		return;
+	}
+
+	// Дульная вспышка — в точке этого компонента (то есть на дуле оружия)
+	if (MuzzleFlashFX)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, MuzzleFlashFX, GetComponentLocation(), GetComponentRotation());
+	}
+
+	if (TraceFX)
+	{
+		if (UNiagaraComponent* TraceComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, TraceFX, ShotInfo.GetLocation()))
+		{
+			TraceComponent->SetVariableVec3(FXParamTraceEnd, ShotInfo.GetLocation() + ShotInfo.GetDirection().GetSafeNormal() * FiringRange);
+		}
+	}
+}
+
 void UWeaponBarellComponent::Shot(const FVector& ShotStart, const FVector& ShotDirection, AController* InstigatorController)
 {
 	UWorld* World = GetWorld();

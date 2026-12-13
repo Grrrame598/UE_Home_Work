@@ -42,6 +42,16 @@ public:
 	virtual void OnUnequipped(USkeletalMeshComponent* CharacterMesh, FName SocketName);
 
 protected:
+	/**
+	 * ДЗ №9: включаем репликацию как можно раньше (конструктор + BeginPlay).
+	 * Без bReplicates Server RPC оружия (ServerShot) молча не доходит до сервера.
+	 */
+	virtual void BeginPlay() override;
+
+	/** ДИАГНОСТИКА: печатает Role/Owner/Controller/NetConnection предмета */
+	void PrintDiagState(const TCHAR* Tag) const;
+
+protected:
 	/** Тип предмета для анимаций персонажа */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment")
 	EEquipableItemType ItemType = EEquipableItemType::None;

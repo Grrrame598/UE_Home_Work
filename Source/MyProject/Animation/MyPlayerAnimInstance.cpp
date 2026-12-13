@@ -28,6 +28,23 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		return;
 	}
 
+	// ЗОНД 13.12: что реально видит AnimBP (раз в секунду, без спама)
+	{
+		static float ZondNextPrint = 0.f;
+		const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+
+		if (Now >= ZondNextPrint)
+		{
+			ZondNextPrint = Now + 1.f;
+			const AActor* OwnerActor = CachedCharacter.Get();
+			UE_LOG(LogMyProject, Log, TEXT("[ZOND-ANIM] %s: ItemType=%d, Strafe=%d, Role=%s, Strafing=%d, Mesh=%d"),
+				*GetNameSafe(OwnerActor), static_cast<int32>(CurrentEquippedItemType), bIsStrafing ? 1 : 0,
+				OwnerActor ? *UEnum::GetValueAsString(OwnerActor->GetLocalRole()) : TEXT("null"),
+				CachedCharacter.IsValid() ? CachedCharacter->IsStrafing() : 0,
+				CachedCharacter.IsValid() && CachedCharacter->GetMesh() ? 1 : 0);
+		}
+	}
+
 	// Данные для Aim Offset
 	AimRotation = CachedCharacter->GetBaseAimRotation();
 	AimPitch = FMath::ClampAngle(AimRotation.Pitch, -90.f, 90.f);
@@ -45,6 +62,8 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	// Стрейф-локомоция: корпус по камере, ноги — по направлению ввода
 	bIsStrafing = CachedCharacter->IsStrafing();
+
+	// ЗОНД 13.12: печатаем ПОСЛЕ пересчёта — видно, обновляется ли тип в анимации
 
 	// Спринт и присед (A2) — входы State Machine в ABP_Manny
 	bIsSprinting = CachedCharacter->IsSprinting();

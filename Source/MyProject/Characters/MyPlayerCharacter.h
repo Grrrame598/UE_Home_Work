@@ -4,11 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Camera/CameraComponent.h"
 #include "InputActionValue.h"
 #include "GenericTeamAgentInterface.h"
 #include "Types/MyProjectTypes.h"
 #include "MyPlayerCharacter.generated.h"
 
+class UAnimMontage;
 /**
  * Собственный персонаж для задания «Продвинутое перемещение» (плавание).
  * Каркас: ACharacter + SpringArm + Camera + ориентирование по движению.
@@ -119,6 +121,9 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	/** ДЗ №9: Controller уже есть — включаем предметам автономность и переустанавливаем Owner */
+	virtual void PossessedBy(AController* NewController) override;
+
 	/** B1: прыжок инициирует контроллер — он проверяет CanJump перед вызовом Jump() */
 	virtual bool CanJumpInternal_Implementation() const override;
 
@@ -156,7 +161,16 @@ protected:
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 public:
-	/** Бег включён (читает AnimInstance, поэтому public) */
+
+	/** ДЗ №9: проиграть монтаж стрельбы на персонаже (вызывается у всех клиентов из OnRep оружия) */
+	void PlayWeaponFireMontageForEveryone();
+
+	/** Монтаж стрельбы на персонаже (из ABaseWeapon, т.к. он знает монтаж оружия) */
+	void PlayCharacterFireMontage(UAnimMontage* Montage);
+
+	/** Текущий слот меняется (в т.ч. репликацией) — AnimBP/стрейф/HUD перечитывают позу */
+	void OnEquipmentSlotChanged();
+
 	UFUNCTION(BlueprintPure, Category = "Character | Movement")
 	bool IsSprinting() const { return bIsSprinting; }
 

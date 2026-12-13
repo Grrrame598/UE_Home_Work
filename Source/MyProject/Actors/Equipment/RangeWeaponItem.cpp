@@ -1,6 +1,7 @@
 // Огнестрельное оружие (пистолет) — наследник ABaseWeapon.
 
 #include "RangeWeaponItem.h"
+#include "Types/MyProjectShotInfo.h"
 
 #include "MyProject.h"
 #include "Actors/Projectiles/MyProjectile.h"
@@ -9,15 +10,32 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/Weapon/WeaponBarellComponent.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 
 // --- A5: патроны -----------------------------------------------------------
 
+bool ARangeWeaponItem::IsControlledByLocalPlayer() const
+{
+	// Listen-сервер играет сам за себя — его выстрел тоже локальный
+	if (GetNetMode() != NM_Client)
+	{
+		return true;
+	}
+
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	return OwnerPawn && OwnerPawn->IsLocallyControlled();
+}
+
 void ARangeWeaponItem::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// ДЗ №9: без контроллера/авторитета сетевые вызовы молчат — ловим сразу
+	UE_LOG(LogMyProject, Log, TEXT("[%s] BeginPlay: bReplicates=%d, AutonomousProxy=%d, Role=%s"),
+		*GetName(), bReplicates ? 1 : 0, IsNetMode(NM_Client) ? 1 : 0, *UEnum::GetValueAsString(GetLocalRole()));
 
 	// Раскладываем стартовые значения по правилам (обойма не больше магазина)
 	AmmoInMag = FMath::Clamp(AmmoInMag, 0, MagSize);
@@ -73,8 +91,19 @@ void ARangeWeaponItem::StartReload()
 
 void ARangeWeaponItem::FinishReload()
 {
-	bIsReloading = false;
-	Reload();
+	// Перезарядку завершает только сервер — RPC будет на этапе G
+	if (HasAuthority())
+	{
+		bIsReloading = false;
+		Reload();
+		return;
+	}
+
+	// Клиент-стрелок сам знает длительность: просто закрывает своё «перезаряжаюсь» по таймеру
+	if (IsControlledByLocalPlayer())
+	{
+		bIsReloading = false;
+	}
 }
 
 bool ARangeWeaponItem::Reload()
@@ -126,7 +155,13 @@ ARangeWeaponItem::ARangeWeaponItem()
 
 void ARangeWeaponItem::Shot()
 {
-	// 0. Патроны: без них только сухой клик
+	// 0. Только клиентская сторона собирает выстрел: на сервере он уже пришёл через RPC
+	if (HasAuthority() && !IsControlledByLocalPlayer())
+	{
+		return;
+	}
+
+	// 0.1. Патроны: без них только сухой клик
 	if (!HasAmmo())
 	{
 		// Во время перезарядки не спамим лог на каждый клик
@@ -147,10 +182,7 @@ void ARangeWeaponItem::Shot()
 		return;
 	}
 
-	SetAmmoInMag(AmmoInMag - 1);
-	UE_LOG(LogMyProject, Log, TEXT("[%s] выстрел: %d / %d"), *GetName(), GetAmmoInMag(), GetMagSize());
-
-	// 1. Анимации (оружие + персонаж)
+	// 1. Анимация стрелка — сразу, чтобы не ждать RTT; остальным — через OnRep_LastShotsInfo
 	PlayWeaponFireMontage();
 
 	if (ACharacter* CharacterOwner = Cast<ACharacter>(GetOwner()))
@@ -164,8 +196,58 @@ void ARangeWeaponItem::Shot()
 		}
 	}
 
-	// 2. Сам выстрел — базовая реализация из ABaseWeapon (трасса + урон + эффекты)
-	Super::Shot();
+	// 2. Собираем выстрел и отправляем на сервер (в трассе — камера или дуло, см. ShotOriginType)
+	FVector ShotStart = FVector::ZeroVector;
+	FVector ShotDirection = GetActorForwardVector();
+	AController* InstigatorController = nullptr;
+	GetShotOrigin(ShotStart, ShotDirection, InstigatorController);
+
+	if (!WeaponBarell)
+	{
+		return;
+	}
+
+	FShotInfo ShotInfo = WeaponBarell->MakeShotInfo(ShotStart, ShotDirection);
+
+	// Свои эффекты (вспышка/трасса) играем локально — сервер не пришлёт их обратно (COND_SkipOwner)
+	WeaponBarell->PlayShotFX(ShotInfo);
+
+	// Предсказание патронов: чтобы HUD не отставал на один выстрел (сервер исправит через OnRep)
+	SetAmmoInMag(AmmoInMag - 1);
+
+	TArray<FShotInfo> ShotsInfo;
+	ShotsInfo.Add(ShotInfo);
+	ServerShot(ShotsInfo);
+}
+
+void ARangeWeaponItem::ServerShot_Implementation(const TArray<FShotInfo>& ShotsInfo)
+{
+	// Урон/трасса — на сервере (база), а патроны списываем тоже только здесь
+	Super::ServerShot_Implementation(ShotsInfo);
+
+	if (!HasAuthority() || bIsReloading)
+	{
+		return;
+	}
+
+	SetAmmoInMag(AmmoInMag - ShotsInfo.Num());
+
+	if (AmmoInMag <= 0 && bAutoReload)
+	{
+		StartReload();
+	}
+}
+
+void ARangeWeaponItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME_CONDITION(ARangeWeaponItem, AmmoInMag, COND_None);
+}
+
+void ARangeWeaponItem::OnRep_AmmoInMag()
+{
+	OnAmmoChanged.Broadcast(GetAmmoInMag(), GetReserveAmmo());
 }
 
 void ARangeWeaponItem::AltShot()

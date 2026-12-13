@@ -48,15 +48,6 @@ Content/StarterContent/
 Content/Collections/
 Content/Developers/
 
-# Private documentation
-docs/**/*.md
-docs/**/*.html
-
-Then add:
-# Private task notes
-/TZ_Swimming_CustomCharacter.md
-
-Need output complete. Ensure no trailing? Fine.```
 # UE5 GitIgnore Template
 
 # Visual Studio / Rider
@@ -110,5 +101,6 @@ Packaged/
 /_checkpoints/
 /AGENTS.md
 *.txt
+/.kilo/
 
 
