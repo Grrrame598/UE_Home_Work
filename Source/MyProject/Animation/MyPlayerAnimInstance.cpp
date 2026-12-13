@@ -29,24 +29,6 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		return;
 	}
 
-	// ЗОНД 13.12: что реально видит AnimBP (раз в секунду, без спама)
-	{
-		static float ZondNextPrint = 0.f;
-		const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
-
-		if (Now >= ZondNextPrint)
-		{
-			ZondNextPrint = Now + 1.f;
-			const AActor* OwnerActor = CachedCharacter.Get();
-			UE_LOG(LogMyProject, Log, TEXT("[ZOND-ANIM] [NetMode=%d] %s: ItemType=%d, Strafe=%d, Role=%s, Strafing=%d, Mesh=%d"),
-				(OwnerActor && OwnerActor->GetWorld()) ? static_cast<int32>(OwnerActor->GetWorld()->GetNetMode()) : -1,
-				*GetNameSafe(OwnerActor), static_cast<int32>(CurrentEquippedItemType), bIsStrafing ? 1 : 0,
-				OwnerActor ? *UEnum::GetValueAsString(OwnerActor->GetLocalRole()) : TEXT("null"),
-				IsValid(CachedCharacter.Get()) ? CachedCharacter->IsStrafing() : 0,
-				IsValid(CachedCharacter.Get()) && CachedCharacter->GetMesh() ? 1 : 0);
-		}
-	}
-
 	// Данные для Aim Offset
 	AimRotation = CachedCharacter->GetBaseAimRotation();
 	AimPitch = FMath::ClampAngle(AimRotation.Pitch, -90.f, 90.f);

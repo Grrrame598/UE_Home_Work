@@ -25,16 +25,10 @@ void UCharacterEquipmentComponent::BeginPlay()
 
 	CachedCharacter = Cast<ACharacter>(GetOwner());
 
-	// ЗОНД 13.12 (старт без нажатий): какая копия компонента и с какими ролями стартует
-	UE_LOG(LogMyProject, Log, TEXT("[ZOND-START] EquipComp BeginPlay %s: OwnerRole=%s, RemoteRole=%s, LocalRole=%s, HasAuthority=%d"),
-		*GetNameSafe(GetOwner()), *UEnum::GetValueAsString(GetOwnerRole()),
-		*UEnum::GetValueAsString(GetOwner() ? GetOwner()->GetRemoteRole() : ROLE_None),
-		*UEnum::GetValueAsString(GetOwnerRole()), GetOwner() ? (GetOwner()->HasAuthority() ? 1 : 0) : -1);
-
-	// ДЗ №9: на АВТОНОМНОМ клиенте тоже нужен лоадаут: иначе на его машине вообще нет акторов оружия
-	// (серверные копии со спавном в авторитетной пешке к нему не приезжают).
-	// Предмет тогда живёт в двух экземплярах по мирам, но Owner у обоих — этот же персонаж.
-	if (!GetOwner() || GetOwner()->HasAuthority() || GetOwnerRole() == ROLE_AutonomousProxy)
+	// ДЗ №9: лоадаут спавнит ТОЛЬКО авторитет. Автономный клиент получает предметы репликой
+	// (RefreshItemsFromReplicated + таймер-догон в OnRep_CurrentSlot). Раньше клиент спавнил ещё свою
+	// пару -> дубли и гонка: в слот попадала серверная копия _C_0 (Role=Authority).
+	if (GetOwner() && GetOwner()->HasAuthority())
 	{
 		CreateLoadout();
 		// CurrentSlot мог приехать репликой ДО этого момента: OnRep тогда отработал на пустых Items.
@@ -43,7 +37,8 @@ void UCharacterEquipmentComponent::BeginPlay()
 		return;
 	}
 
-	UE_LOG(LogMyProject, Log, TEXT("[Equipment] BeginPlay: SimulatedProxy — ждём реплику (%s)"), *GetNameSafe(GetOwner()));
+	UE_LOG(LogMyProject, Log, TEXT("[Equipment] BeginPlay: не авторитет — ждём реплику (%s, OwnerRole=%s)"),
+		*GetNameSafe(GetOwner()), *UEnum::GetValueAsString(GetOwnerRole()));
 	OnRep_CurrentSlot();
 }
 
@@ -244,10 +239,6 @@ void UCharacterEquipmentComponent::SwitchToNextWeapon()
 {
 	const TArray<EEquipableItemType> Slots = GetSlotOrder();
 
-	// ЗОНД 13.12: сколько слотов видит клиент и какой сейчас выбран
-	UE_LOG(LogMyProject, Log, TEXT("[ZOND] SwitchToNextWeapon: Slots=%d, CurrentSlot=%d, Items=%d, OwnerRole=%s"),
-		Slots.Num(), static_cast<int32>(CurrentSlot), Items.Num(), *UEnum::GetValueAsString(GetOwnerRole()));
-
 	if (Slots.Num() == 0)
 	{
 		return;
@@ -325,15 +316,7 @@ void UCharacterEquipmentComponent::RefreshItemsFromReplicated()
 	for (TActorIterator<AEquipableItem> It(World); It; ++It)
 	{
 		AEquipableItem* Item = *It;
-		// ЗОНД 13.12: видим всё, что вообще дошло репликацией в клиентский мир,
-		// и почему отбраковывается (Owner не приехал / ItemType=None / скрыт).
-		UE_LOG(LogMyProject, Log, TEXT("[Equipment] кандидат %s: Owner=%s (наш %s), Type=%d, bRep=%d, Hidden=%d, Role=%s"),
-			*GetNameSafe(Item), *GetNameSafe(Item ? Item->GetOwner() : nullptr), *GetNameSafe(GetOwner()),
-			Item ? static_cast<int32>(Item->GetItemType()) : -1,
-			Item && Item->GetIsReplicated() ? 1 : 0,
-			Item && Item->IsHidden() ? 1 : 0,
-			Item ? *UEnum::GetValueAsString(Item->GetLocalRole()) : TEXT("null"));
-		if (IsValid(Item) && Item->GetOwner() == GetOwner())
+			if (IsValid(Item) && Item->GetOwner() == GetOwner())
 		{
 			Found.Add(Item);
 		}
@@ -347,9 +330,17 @@ void UCharacterEquipmentComponent::RefreshItemsFromReplicated()
 			continue;
 		}
 
-		// Приоритет у своего (AutonomousProxy) актора: RPC выстрела уходит только с него
+		// ВАЖНО: SimulatedProxy для оружия ЧУЖОЙ пешки — норма, отбрасывать такие нельзя
+		// (иначе у чужой копии Items=0 и ломается поза/монтаж). Различие только в приоритете:
+		// своя пешка — предпочитаем AutonomousProxy (с неё уходит ServerShot), иначе первый найденный.
+		const ENetRole ItemRole = Item->GetLocalRole();
+		if (ItemRole == ROLE_None)
+		{
+			continue;
+		}
+
 		TObjectPtr<AEquipableItem>& Slot = Items.FindOrAdd(ItemType);
-		if (!Slot || Item->GetLocalRole() == ROLE_AutonomousProxy)
+		if (!Slot || ItemRole == ROLE_AutonomousProxy)
 		{
 			Slot = Item;
 		}
@@ -522,11 +513,6 @@ void UCharacterEquipmentComponent::ToggleEquip()
 
 void UCharacterEquipmentComponent::Fire()
 {
-	// ЗОНД 13.12: где рвётся цепочка ввод -> персонаж -> компонент -> оружие
-	UE_LOG(LogMyProject, Log, TEXT("[ZOND] Equipment::Fire: Equipped=%d, Slot=%d, Items=%d, Weapon=%s, OwnerRole=%s"),
-		bIsEquipped ? 1 : 0, static_cast<int32>(CurrentSlot), Items.Num(),
-		*GetNameSafe(GetCurrentWeapon()), *UEnum::GetValueAsString(GetOwnerRole()));
-
 	if (bIsEquipped)
 	{
 		if (ABaseWeapon* Weapon = GetCurrentWeapon())

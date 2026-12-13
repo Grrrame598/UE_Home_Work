@@ -62,10 +62,6 @@ void AMyPlayerCharacter::PlayWeaponFireMontageForEveryone()
 	{
 		ARangeWeaponItem* Weapon = Cast<ARangeWeaponItem>(CharacterEquipmentComponent->GetCurrentWeapon());
 
-		UE_LOG(LogMyProject, Log, TEXT("[ZOND-FIRE] %s: Role=%s, Items=%d, Weapon=%s, Montage=%s"),
-			*GetName(), *UEnum::GetValueAsString(GetLocalRole()), CharacterEquipmentComponent->GetItemCount(),
-			*GetNameSafe(Weapon), (Weapon && Weapon->GetCharacterFireMontage()) ? TEXT("set") : TEXT("null"));
-
 		if (Weapon)
 		{
 			PlayCharacterFireMontage(Weapon->GetCharacterFireMontage());
@@ -73,8 +69,6 @@ void AMyPlayerCharacter::PlayWeaponFireMontageForEveryone()
 	}
 	else
 	{
-		UE_LOG(LogMyProject, Log, TEXT("[ZOND-FIRE] %s: Role=%s, компонент экипировки = null"),
-			*GetName(), *UEnum::GetValueAsString(GetLocalRole()));
 	}
 }
 
@@ -84,12 +78,6 @@ void AMyPlayerCharacter::OnEquipmentSlotChanged()
 	{
 		return;
 	}
-
-	UE_LOG(LogMyProject, Log, TEXT("[ZOND-STRAFE] [NetMode=%d] %s: role=%s, IsEquipped=%d, Items=%d, bIsStrafing(before)=%d"),
-		static_cast<int32>(GetNetMode()),
-		*GetName(), *UEnum::GetValueAsString(GetLocalRole()),
-		CharacterEquipmentComponent->IsEquipped() ? 1 : 0,
-		CharacterEquipmentComponent->GetItemCount(), bIsStrafing ? 1 : 0);
 
 	SetStrafeMode(CharacterEquipmentComponent->IsEquipped());
 
@@ -105,12 +93,6 @@ void AMyPlayerCharacter::OnEquipmentSlotChanged()
 void AMyPlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
-
-	// ЗОНД 13.12 (старт без нажатий): серверная сторона
-	UE_LOG(LogMyProject, Log, TEXT("[ZOND-START] PossessedBy %s: Role=%s, Items=%d, Slot=%d"),
-		*GetName(), *UEnum::GetValueAsString(GetLocalRole()),
-		CharacterEquipmentComponent ? CharacterEquipmentComponent->GetItemCount() : -1,
-		CharacterEquipmentComponent ? static_cast<int32>(CharacterEquipmentComponent->GetCurrentSlot()) : -1);
 
 	// РЕПЛИКАЦИЯ: SetAutonomousProxy(true) сервер учитывает только если у владельца уже есть
 	// Controller (иначе RemoteRole останется SimulatedProxy). Здесь Controller точно есть.

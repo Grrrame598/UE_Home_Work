@@ -183,9 +183,9 @@ void ARangeWeaponItem::Shot()
 		return;
 	}
 
-	// 1. Монтаж стрелка — сразу (предсказание). Остальным придёт Multicast из ServerShot_Implementation
-	// на сервере. Локально Montage_Play напрямую — иначе сервер, вызвав Shot() у listen-сервера,
-	// сыграл бы монтаж дважды (здесь + Multicast).
+	// 1. Монтаж стрелка — сразу (предсказание). Остальным его сыграет реплика
+	// LastShotsInfo через ABaseWeapon::OnRep_LastShotsInfo (COND_SkipOwner до стрелка не доходит).
+	// Только не на авторитете: сервер получит тот же монтаж из OnRep в ServerShot_Implementation.
 	PlayWeaponFireMontage();
 
 	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
@@ -217,6 +217,7 @@ void ARangeWeaponItem::Shot()
 
 	TArray<FShotInfo> ShotsInfo;
 	ShotsInfo.Add(ShotInfo);
+
 	ServerShot(ShotsInfo);
 }
 
@@ -230,11 +231,8 @@ void ARangeWeaponItem::ServerShot_Implementation(const TArray<FShotInfo>& ShotsI
 		return;
 	}
 
-	// Анимация стрельбы всем — с персонажа (Multicast доставляется: у пешки есть владелец-контроллер)
-	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
-	{
-		OwnerCharacter->Multicast_PlayFireMontage(CharacterFireMontage);
-	}
+	// Монтаж остальным — НЕ отсюда: его играет ABaseWeapon::OnRep_LastShotsInfo по реплике
+	// LastShotsInfo (схема лекции: анимация по колбэку). Свой монтаж стрелок уже сыграл в Shot().
 
 	SetAmmoInMag(AmmoInMag - ShotsInfo.Num());
 

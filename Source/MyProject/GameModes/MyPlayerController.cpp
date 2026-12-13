@@ -480,10 +480,6 @@ void AMyPlayerController::OnInteract()
 
 void AMyPlayerController::OnFire()
 {
-	// ЗОНД 13.12: ввод дошёл? кто мы (сервер/клиент), есть ли кэш персонажа
-	UE_LOG(LogMyProject, Log, TEXT("[ZOND] OnFire: Local=%d, Auth=%d, MyCharacter=%s"),
-		IsLocalController() ? 1 : 0, HasAuthority() ? 1 : 0, *GetNameSafe(MyCharacter));
-
 	if (MyCharacter)
 	{
 		MyCharacter->Fire();
@@ -500,10 +496,6 @@ void AMyPlayerController::OnAltFire()
 
 void AMyPlayerController::OnToggleWeapon()
 {
-	// ЗОНД 13.12: доходит ли Q до контроллера
-	UE_LOG(LogMyProject, Log, TEXT("[ZOND] OnToggleWeapon: Local=%d, Auth=%d, MyCharacter=%s"),
-		IsLocalController() ? 1 : 0, HasAuthority() ? 1 : 0, *GetNameSafe(MyCharacter));
-
 	if (MyCharacter)
 	{
 		MyCharacter->ToggleWeapon();

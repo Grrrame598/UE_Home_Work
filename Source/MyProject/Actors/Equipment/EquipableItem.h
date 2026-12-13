@@ -48,8 +48,7 @@ protected:
 	 */
 	virtual void BeginPlay() override;
 
-	/** ДИАГНОСТИКА: печатает Role/Owner/Controller/NetConnection предмета */
-	void PrintDiagState(const TCHAR* Tag) const;
+	
 
 protected:
 	/** Тип предмета для анимаций персонажа */

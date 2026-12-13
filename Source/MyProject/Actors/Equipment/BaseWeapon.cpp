@@ -73,26 +73,17 @@ void ABaseWeapon::OnRep_LastShotsInfo()
 		}
 	}
 
-	// Монтаж здесь НЕ играем: OnRep исполняется и на сервере (вызван вручную из ServerShot),
-	// иначе ServerShot(клиент) + OnRep(сервер) + OnRep(остальные) = 3 вызова Multicast на каждый выстрел.
-	// Единственная точка запуска монтажа у всех — AMyPlayerCharacter::Multicast_PlayFireMontage
-	// (из RangeWeaponItem::ServerShot_Implementation / Shot).
-#if 0
-	// Монтаж — через Multicast от самого оружия: у чужих копий Items пуст (предметы в мир не приезжают),
-	// поэтому GetCurrentWeapon() там = nullptr, а тут монтаж известен точно
-	// ДЗ №9: монтаж стрельбы остальным — через персонажа (у оружия нет NetConnection,
-	// Multicast с него не доставляется). Свои/сервер/все: см. AMyPlayerCharacter::Multicast_PlayFireMontage
+	// ДЗ №9: монтаж стрельбы — ПО КОЛБЭКУ (как в лекции: анимация не из персонажа, а из OnRep).
+	// Канал LastShotsInfo уже доказан — по нему доезжают вспышка и трасса.
+	// Сервер: OnRep вызывается вручную из ServerShot_Implementation. Стрелок-клиент: COND_SkipOwner,
+	// поэтому свой монтаж он играет в Shot() (предсказание). Остальные клиенты — здесь.
 	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
 	{
 		if (ARangeWeaponItem* RangeWeapon = Cast<ARangeWeaponItem>(this))
 		{
-			if (UAnimMontage* Montage = RangeWeapon->GetCharacterFireMontage())
-			{
-				OwnerCharacter->Multicast_PlayFireMontage(Montage);
-			}
+			OwnerCharacter->PlayCharacterFireMontage(RangeWeapon->GetCharacterFireMontage());
 		}
 	}
-#endif
 }
 
 void ABaseWeapon::ServerShot_Implementation(const TArray<FShotInfo>& ShotsInfo)
