@@ -7,6 +7,31 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Particles/ParticleSystem.h"
+#include "Engine/NetDriver.h"
+
+void UExplosionComponent::Multicast_PlayExplosionFX_Implementation(FVector Location)
+{
+	SpawnExplosionFX(Location);
+}
+
+void UExplosionComponent::SpawnExplosionFX(const FVector& Location)
+{
+	UWorld* World = GetWorld();
+	if (!World || !IsValid(ExplosionVFX))
+	{
+		return;
+	}
+
+	UGameplayStatics::SpawnEmitterAtLocation(World, ExplosionVFX, Location);
+}
+
+void UExplosionComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// ДЗ №9: компонент должен уметь вызывать Multicast (иначе RPC не уйдёт клиентам)
+	SetIsReplicatedByDefault(true);
+}
 
 void UExplosionComponent::Explode(AController* InstigatorController)
 {
@@ -17,6 +42,12 @@ void UExplosionComponent::Explode(AController* InstigatorController)
 	}
 
 	const FVector ExplosionLocation = GetComponentLocation();
+
+	// Урон/импульс считает только авторитет. Одиночная игра (нет NetDriver) — авторитет и есть игрок.
+	if (World->GetNetDriver() && (!GetOwner() || !GetOwner()->HasAuthority()))
+	{
+		return;
+	}
 
 	// Урон по области: от MaxDamage в центре до MinDamage на OuterRadius.
 	// Снаряд и его владелец-персонаж не должны ловить свой же урон.
@@ -62,10 +93,8 @@ void UExplosionComponent::Explode(AController* InstigatorController)
 		}
 	}
 
-	if (IsValid(ExplosionVFX))
-	{
-		UGameplayStatics::SpawnEmitterAtLocation(World, ExplosionVFX, ExplosionLocation);
-	}
+	// ДЗ №9: VFX — всем машинам (раньше был локальный SpawnEmitterAtLocation)
+	Multicast_PlayExplosionFX(ExplosionLocation);
 
 	if (OnExplosion.IsBound())
 	{

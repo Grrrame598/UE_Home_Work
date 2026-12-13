@@ -26,6 +26,8 @@ class MYPROJECT_API UCharacterAttributesComponent : public UActorComponent
 public:
 	UCharacterAttributesComponent();
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 	                           FActorComponentTickFunction* ThisTickFunction) override;
@@ -69,6 +71,13 @@ public:
 	void SetSprinting(bool bInSprinting) { bIsSprinting = bInSprinting; }
 
 protected:
+	/** HP изменилось на сервере — клиент обновляет HUD (на сервере OnRep не вызывается) */
+	UFUNCTION()
+	void OnRep_Health(float OldHealth);
+
+	/** Разослать проценты в HUD: сервер зовёт явно, клиент — из OnRep_Health */
+	void BroadcastAttributes();
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Attributes")
 	float MaxHealth = 100.f;
 
@@ -89,6 +98,8 @@ protected:
 	                     AController* InstigatedBy, AActor* DamageCauser);
 
 private:
+	/** ДЗ №9: HP реплицируется — иначе HUD клиента-цели не видит урона */
+	UPROPERTY(ReplicatedUsing = OnRep_Health)
 	float Health = 0.f;
 	float Stamina = 0.f;
 

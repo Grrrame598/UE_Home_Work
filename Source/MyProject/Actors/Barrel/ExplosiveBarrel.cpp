@@ -8,10 +8,14 @@
 #include "Particles/ParticleSystem.h"
 #include "MyProject.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Net/UnrealNetwork.h"
 
 AExplosiveBarrel::AExplosiveBarrel()
 {
 	PrimaryActorTick.bCanEverTick = false;
+
+	// ДЗ №9: без репликации клиент не узнаёт о взрыве и бочка остаётся на карте
+	bReplicates = true;
 
 	BarrelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BarrelMesh"));
 	SetRootComponent(BarrelMesh);
@@ -31,6 +35,29 @@ AExplosiveBarrel::AExplosiveBarrel()
 		nullptr, TEXT("/Game/GameCode/Core/VFX/Explosives/FX/Particles/P_Grenade_Explosion_Dark.P_Grenade_Explosion_Dark")));
 }
 
+void AExplosiveBarrel::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AExplosiveBarrel, bExploded);
+}
+
+void AExplosiveBarrel::OnRep_bExploded()
+{
+	// Клиент: взрыв уже сыграл на сервере (VFX у него), здесь только убираем бочку
+	UE_LOG(LogMyProject, Log, TEXT("[Barrel] %s взорвана (реплика, клиент)"), *GetName());
+	HideBarrel();
+}
+
+void AExplosiveBarrel::HideBarrel()
+{
+	if (BarrelMesh)
+	{
+		BarrelMesh->SetVisibility(false);
+		BarrelMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+}
+
 void AExplosiveBarrel::BeginPlay()
 {
 	Super::BeginPlay();
@@ -44,6 +71,12 @@ void AExplosiveBarrel::BeginPlay()
 float AExplosiveBarrel::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
                                    AController* EventInstigator, AActor* DamageCauser)
 {
+	// Урон считает только сервер: клиентский TakeDamage (от локального снаряда) взрыв не запускает
+	if (!HasAuthority())
+	{
+		return 0.f;
+	}
+
 	// Не вызываем Super::TakeDamage: он бы применил урон к самому актору, а нам нужен только факт попадания
 	if (bExploded || DamageAmount <= 0.f)
 	{
@@ -57,8 +90,7 @@ float AExplosiveBarrel::TakeDamage(float DamageAmount, FDamageEvent const& Damag
 	ExplosionComponent->Explode(EventInstigator);
 
 	// После взрыва бочка исчезает: визуал скрыт, коллизия выключена, актор умирает
-	BarrelMesh->SetVisibility(false);
-	BarrelMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HideBarrel();
 	SetLifeSpan(0.2f);      // короткая пауза, чтобы VFX успел стартовать
 	return DamageAmount;
 }

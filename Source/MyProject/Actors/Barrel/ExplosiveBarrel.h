@@ -22,6 +22,8 @@ class MYPROJECT_API AExplosiveBarrel : public AActor
 public:
 	AExplosiveBarrel();
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 	/** Урон по бочке: первый же взрывает её */
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,
 	                         class AController* EventInstigator, AActor* DamageCauser) override;
@@ -37,7 +39,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Barrel")
 	UExplosionComponent* ExplosionComponent;
 
-	/** true — бочка уже взорвалась (защита от повторной детонации) */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Barrel")
+	/** true — бочка уже взорвалась (защита от повторной детонации). Реплицируется: клиент тоже убирает бочку */
+	UPROPERTY(ReplicatedUsing = OnRep_bExploded)
 	bool bExploded = false;
+
+	/** Клиент: сервер взорвал бочку → убираем меш и коллизию локально */
+	UFUNCTION()
+	void OnRep_bExploded();
+
+	/** Визуально убрать бочку (одно и то же на сервере и клиенте) */
+	void HideBarrel();
 };

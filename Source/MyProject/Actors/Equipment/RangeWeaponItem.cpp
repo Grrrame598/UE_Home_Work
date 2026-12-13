@@ -256,19 +256,35 @@ void ARangeWeaponItem::OnRep_AmmoInMag()
 
 void ARangeWeaponItem::AltShot()
 {
-	UWorld* World = GetWorld();
-	if (!World || !GrenadeProjectileClass)
-	{
-		UE_LOG(LogMyProject, Warning, TEXT("[%s] AltShot: не задан GrenadeProjectileClass"), *GetName());
-		return;
-	}
-
-	// Направление берём тем же способом, что и для обычного выстрела:
-	// из камеры игрока либо по направлению ствола (переключается клавишей R).
+	// ДЗ №9: снаряд спавнит только сервер. Клиент собирает направление и шлёт RPC,
+	// иначе на каждой машине летит свой снаряд и урон/взрыв расходятся.
 	FVector ShotStart = FVector::ZeroVector;
 	FVector ShotDirection = GetActorForwardVector();
 	AController* InstigatorController = nullptr;
 	GetShotOrigin(ShotStart, ShotDirection, InstigatorController);
+
+	if (!HasAuthority())
+	{
+		ServerAltShot(ShotDirection);
+		return;
+	}
+
+	AltShotInternal(ShotDirection);
+}
+
+void ARangeWeaponItem::ServerAltShot_Implementation(FVector_NetQuantize ShotDirection)
+{
+	AltShotInternal(ShotDirection);
+}
+
+void ARangeWeaponItem::AltShotInternal(const FVector& ShotDirection)
+{
+	UWorld* World = GetWorld();
+	if (!World || !GrenadeProjectileClass || !HasAuthority())
+	{
+		UE_LOG(LogMyProject, Warning, TEXT("[%s] AltShot: не задан GrenadeProjectileClass или не авторитет"), *GetName());
+		return;
+	}
 
 	// А спавним снаряд из подствольника, а не из камеры
 	const FVector SpawnLocation = UnderbarrelBarell ? UnderbarrelBarell->GetComponentLocation() : GetActorLocation();

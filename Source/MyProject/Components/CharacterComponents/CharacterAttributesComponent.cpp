@@ -6,11 +6,38 @@
 #include "MyProject.h"
 #include "Characters/MyPlayerCharacter.h"
 #include "Perception/AISense_Damage.h"
+#include "Net/UnrealNetwork.h"
 
 UCharacterAttributesComponent::UCharacterAttributesComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickInterval = 0.1f;
+
+	// ДЗ №9: без этого Health не уедет клиентам (HUD цели не увидит урона)
+	SetIsReplicatedByDefault(true);
+}
+
+void UCharacterAttributesComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(UCharacterAttributesComponent, Health);
+}
+
+void UCharacterAttributesComponent::OnRep_Health(float OldHealth)
+{
+	UE_LOG(LogMyProject, Log, TEXT("[Attributes] %s HP из реплики %.0f -> %.0f"),
+	       *GetNameSafe(GetOwner()), OldHealth, Health);
+	BroadcastAttributes();
+}
+
+void UCharacterAttributesComponent::BroadcastAttributes()
+{
+	const float HealthPercent = GetHealthPercent();
+	const float StaminaPercent = GetStaminaPercent();
+	LastHealthPercent = HealthPercent;
+	LastStaminaPercent = StaminaPercent;
+	OnAttributesChanged.Broadcast(HealthPercent, StaminaPercent);
 }
 
 void UCharacterAttributesComponent::BeginPlay()
@@ -121,6 +148,8 @@ void UCharacterAttributesComponent::OnTakeAnyDamage(AActor* DamagedActor, float 
 	}
 
 	Health = FMath::Max(0.f, Health - Damage);
+	// ДЗ №9: OnRep на сервере не зовётся — HUD слушателей обновляем сами (вместе с репликой уйдёт клиентам)
+	BroadcastAttributes();
 	UE_LOG(LogMyProject, Log, TEXT("[Attributes] %s получил %.0f урона, HP %.0f/%.0f"),
 	       *GetNameSafe(DamagedActor), Damage, Health, MaxHealth);
 

@@ -20,6 +20,8 @@ class MYPROJECT_API AExplosiveProjectile : public AMyProjectile
 public:
 	AExplosiveProjectile();
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	UExplosionComponent* ExplosionComponent;
@@ -43,6 +45,7 @@ private:
 
 	FTimerHandle DetonationTimer;
 
-	/** Взрыв уже произошёл */
+	/** Взрыв уже произошёл (реплицируется: клиент убирает снаряд вслед за сервером) */
+	UPROPERTY(Replicated)
 	bool bDetonated = false;
 };

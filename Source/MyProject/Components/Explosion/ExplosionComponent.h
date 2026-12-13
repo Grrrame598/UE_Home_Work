@@ -24,12 +24,24 @@ class MYPROJECT_API UExplosionComponent : public USceneComponent
 	GENERATED_BODY()
 
 public:
+	/** Взрыв в точке компонента. */
 	/**
 	 * Взрыв в точке компонента.
-	 * @param InstigatorController Контроллер того, кто взорвал (нужен, чтобы урон засчитался игроку)
+	 * ДЗ №9: урон и импульс — только на сервере; VFX рассылается NetMulticast всем,
+	 * иначе эффект виден только в окне того, кто его запустил.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Explosion")
 	void Explode(AController* InstigatorController);
+
+	/** Сервер → все машины: проиграть VFX в точке взрыва (Reliable, чтобы не терялся) */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayExplosionFX(FVector Location);
+
+	/** Локальный спавн партикла (без сетевой части) */
+	void SpawnExplosionFX(const FVector& Location);
+
+	/** ДЗ №9: Multicast возможен только на реплицируемом компоненте */
+	virtual void BeginPlay() override;
 
 	/** Назначить VFX взрыва из кода (в BP поле доступно в Details) */
 	UFUNCTION(BlueprintCallable, Category = "Explosion")
