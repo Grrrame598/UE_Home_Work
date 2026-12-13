@@ -41,6 +41,24 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Equipment")
 	bool IsEquipped() const { return bIsEquipped; }
 
+	/** ЗОНД 13.12: сколько предметов реально в коллекции (диагностика клиента) */
+	int32 GetItemCount() const { return Items.Num(); }
+
+	/** РЕПЛИКАЦИЯ: таймер догона предметов, которые приехали позже OnRep_CurrentSlot */
+	FTimerHandle RetryHandle_RefreshItems;
+
+	/** Таймер догона уже поставлен (не пересоздавать — иначе он крутится вечно) */
+	bool bRefreshRetryScheduled = false;
+
+	/** Сколько повторов догона уже сделано */
+	int32 RefreshRetryCount = 0;
+
+	/** Один повтор догона предметов (таймер, 0.2с) */
+	void RetryRefreshItems();
+
+	/** Снять таймер догона */
+	void ClearRetryTimer();
+
 	/** Выстрел из текущего оружия */
 	void Fire();
 

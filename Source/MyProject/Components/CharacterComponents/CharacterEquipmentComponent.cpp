@@ -25,6 +25,12 @@ void UCharacterEquipmentComponent::BeginPlay()
 
 	CachedCharacter = Cast<ACharacter>(GetOwner());
 
+	// ЗОНД 13.12 (старт без нажатий): какая копия компонента и с какими ролями стартует
+	UE_LOG(LogMyProject, Log, TEXT("[ZOND-START] EquipComp BeginPlay %s: OwnerRole=%s, RemoteRole=%s, LocalRole=%s, HasAuthority=%d"),
+		*GetNameSafe(GetOwner()), *UEnum::GetValueAsString(GetOwnerRole()),
+		*UEnum::GetValueAsString(GetOwner() ? GetOwner()->GetRemoteRole() : ROLE_None),
+		*UEnum::GetValueAsString(GetOwnerRole()), GetOwner() ? (GetOwner()->HasAuthority() ? 1 : 0) : -1);
+
 	// ДЗ №9: на АВТОНОМНОМ клиенте тоже нужен лоадаут: иначе на его машине вообще нет акторов оружия
 	// (серверные копии со спавном в авторитетной пешке к нему не приезжают).
 	// Предмет тогда живёт в двух экземплярах по мирам, но Owner у обоих — этот же персонаж.
@@ -352,6 +358,59 @@ void UCharacterEquipmentComponent::RefreshItemsFromReplicated()
 	UE_LOG(LogMyProject, Log, TEXT("[Equipment] клиент подобрал предметов: %d для %s, Role=%s"),
 		Items.Num(), *GetNameSafe(GetOwner()),
 		*UEnum::GetValueAsString(GetOwnerRole()));
+
+	// РЕПЛИКАЦИЯ: OnRep_CurrentSlot мог прийти ДО того, как предметы доехали (Items=0), и повторно
+	// не придёт (слот не меняется). Догоняем: до 3 повторов с шагом 0.2с.
+	// ВАЖНО: только CreateUObject (не лямбда) — лямбда с захватом this крашила на теардауне PIE.
+	if (Items.Num() == 0 && !bRefreshRetryScheduled)
+	{
+		bRefreshRetryScheduled = true;
+		RefreshRetryCount = 0;
+
+		World->GetTimerManager().SetTimer(RetryHandle_RefreshItems,
+			FTimerDelegate::CreateUObject(this, &UCharacterEquipmentComponent::RetryRefreshItems),
+			0.2f, true, 0.2f);
+	}
+}
+
+void UCharacterEquipmentComponent::ClearRetryTimer()
+{
+	bRefreshRetryScheduled = false;
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(RetryHandle_RefreshItems);
+	}
+}
+
+void UCharacterEquipmentComponent::RetryRefreshItems()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	if (Items.Num() > 0)
+	{
+		ClearRetryTimer();
+		OnRep_CurrentSlot();
+		return;
+	}
+
+	if (++RefreshRetryCount >= 3)
+	{
+		ClearRetryTimer();
+		return;
+	}
+
+	RefreshItemsFromReplicated();
+
+	// Предметы доехали — проигрываем текущий слот ещё раз (иначе оружие не в руках)
+	if (Items.Num() > 0)
+	{
+		ClearRetryTimer();
+		OnRep_CurrentSlot();
+	}
 }
 
 AEquipableItem* UCharacterEquipmentComponent::GetItem(EEquipableItemType ItemType) const

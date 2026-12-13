@@ -2,6 +2,8 @@
 
 #include "BaseWeapon.h"
 
+#include "RangeWeaponItem.h"
+
 #include "MyProject.h"
 #include "Characters/MyPlayerCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -71,10 +73,26 @@ void ABaseWeapon::OnRep_LastShotsInfo()
 		}
 	}
 
+	// Монтаж здесь НЕ играем: OnRep исполняется и на сервере (вызван вручную из ServerShot),
+	// иначе ServerShot(клиент) + OnRep(сервер) + OnRep(остальные) = 3 вызова Multicast на каждый выстрел.
+	// Единственная точка запуска монтажа у всех — AMyPlayerCharacter::Multicast_PlayFireMontage
+	// (из RangeWeaponItem::ServerShot_Implementation / Shot).
+#if 0
+	// Монтаж — через Multicast от самого оружия: у чужих копий Items пуст (предметы в мир не приезжают),
+	// поэтому GetCurrentWeapon() там = nullptr, а тут монтаж известен точно
+	// ДЗ №9: монтаж стрельбы остальным — через персонажа (у оружия нет NetConnection,
+	// Multicast с него не доставляется). Свои/сервер/все: см. AMyPlayerCharacter::Multicast_PlayFireMontage
 	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
 	{
-		OwnerCharacter->PlayWeaponFireMontageForEveryone();
+		if (ARangeWeaponItem* RangeWeapon = Cast<ARangeWeaponItem>(this))
+		{
+			if (UAnimMontage* Montage = RangeWeapon->GetCharacterFireMontage())
+			{
+				OwnerCharacter->Multicast_PlayFireMontage(Montage);
+			}
+		}
 	}
+#endif
 }
 
 void ABaseWeapon::ServerShot_Implementation(const TArray<FShotInfo>& ShotsInfo)

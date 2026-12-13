@@ -6,6 +6,7 @@
 #include "MyProject.h"
 #include "Actors/Projectiles/MyProjectile.h"
 #include "Animation/AnimInstance.h"
+#include "Characters/MyPlayerCharacter.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/Weapon/WeaponBarellComponent.h"
@@ -182,17 +183,16 @@ void ARangeWeaponItem::Shot()
 		return;
 	}
 
-	// 1. Анимация стрелка — сразу, чтобы не ждать RTT; остальным — через OnRep_LastShotsInfo
+	// 1. Монтаж стрелка — сразу (предсказание). Остальным придёт Multicast из ServerShot_Implementation
+	// на сервере. Локально Montage_Play напрямую — иначе сервер, вызвав Shot() у listen-сервера,
+	// сыграл бы монтаж дважды (здесь + Multicast).
 	PlayWeaponFireMontage();
 
-	if (ACharacter* CharacterOwner = Cast<ACharacter>(GetOwner()))
+	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
 	{
-		if (CharacterFireMontage && CharacterOwner->GetMesh())
+		if (!OwnerCharacter->HasAuthority())
 		{
-			if (UAnimInstance* CharacterAnimInstance = CharacterOwner->GetMesh()->GetAnimInstance())
-			{
-				CharacterAnimInstance->Montage_Play(CharacterFireMontage);
-			}
+			OwnerCharacter->PlayCharacterFireMontage(CharacterFireMontage);
 		}
 	}
 
@@ -228,6 +228,12 @@ void ARangeWeaponItem::ServerShot_Implementation(const TArray<FShotInfo>& ShotsI
 	if (!HasAuthority() || bIsReloading)
 	{
 		return;
+	}
+
+	// Анимация стрельбы всем — с персонажа (Multicast доставляется: у пешки есть владелец-контроллер)
+	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
+	{
+		OwnerCharacter->Multicast_PlayFireMontage(CharacterFireMontage);
 	}
 
 	SetAmmoInMag(AmmoInMag - ShotsInfo.Num());

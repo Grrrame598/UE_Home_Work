@@ -162,7 +162,11 @@ protected:
 
 public:
 
-	/** ДЗ №9: проиграть монтаж стрельбы на персонаже (вызывается у всех клиентов из OnRep оружия) */
+	/** ДЗ №9: проиграть монтаж стрельбы у ВСЕХ (Multicast от стрелявшего оружия) */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayFireMontage(UAnimMontage* Montage);
+
+	/** ДЗ №9: проиграть монтаж стрельбы на персонаже (локально) */
 	void PlayWeaponFireMontageForEveryone();
 
 	/** Монтаж стрельбы на персонаже (из ABaseWeapon, т.к. он знает монтаж оружия) */
@@ -286,8 +290,15 @@ protected:
 	float LowMantleMaxHeight = 125.0f;
 
 	/** Режим стрейфа включён (персонаж с оружием: корпус по камере, ноги — в сторону движения) */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")
+	UPROPERTY(ReplicatedUsing = OnRep_IsStrafing, VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")
 	bool bIsStrafing = false;
+
+	/** ДЗ №9: OnRep стрейфа — клиент включает позу/ориентацию без сервера */
+	UFUNCTION()
+	void OnRep_IsStrafing();
+
+	/** Применение флагов стрейфа к ориентации (общая часть сервера и OnRep на клиенте) */
+	void ApplyStrafeModeLocally();
 
 	/** Бег включён (для AnimBP и стамины в A3) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")

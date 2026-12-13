@@ -50,14 +50,31 @@ void AMyPlayerCharacter::PlayCharacterFireMontage(UAnimMontage* Montage)
 	}
 }
 
+void AMyPlayerCharacter::Multicast_PlayFireMontage_Implementation(UAnimMontage* Montage)
+{
+	// Доезжает на сервер и все клиенты; сама не ищет оружие — берёт монтаж из аргумента
+	PlayCharacterFireMontage(Montage);
+}
+
 void AMyPlayerCharacter::PlayWeaponFireMontageForEveryone()
 {
 	if (CharacterEquipmentComponent)
 	{
-		if (ARangeWeaponItem* Weapon = Cast<ARangeWeaponItem>(CharacterEquipmentComponent->GetCurrentWeapon()))
+		ARangeWeaponItem* Weapon = Cast<ARangeWeaponItem>(CharacterEquipmentComponent->GetCurrentWeapon());
+
+		UE_LOG(LogMyProject, Log, TEXT("[ZOND-FIRE] %s: Role=%s, Items=%d, Weapon=%s, Montage=%s"),
+			*GetName(), *UEnum::GetValueAsString(GetLocalRole()), CharacterEquipmentComponent->GetItemCount(),
+			*GetNameSafe(Weapon), (Weapon && Weapon->GetCharacterFireMontage()) ? TEXT("set") : TEXT("null"));
+
+		if (Weapon)
 		{
 			PlayCharacterFireMontage(Weapon->GetCharacterFireMontage());
 		}
+	}
+	else
+	{
+		UE_LOG(LogMyProject, Log, TEXT("[ZOND-FIRE] %s: Role=%s, компонент экипировки = null"),
+			*GetName(), *UEnum::GetValueAsString(GetLocalRole()));
 	}
 }
 
@@ -67,6 +84,12 @@ void AMyPlayerCharacter::OnEquipmentSlotChanged()
 	{
 		return;
 	}
+
+	UE_LOG(LogMyProject, Log, TEXT("[ZOND-STRAFE] [NetMode=%d] %s: role=%s, IsEquipped=%d, Items=%d, bIsStrafing(before)=%d"),
+		static_cast<int32>(GetNetMode()),
+		*GetName(), *UEnum::GetValueAsString(GetLocalRole()),
+		CharacterEquipmentComponent->IsEquipped() ? 1 : 0,
+		CharacterEquipmentComponent->GetItemCount(), bIsStrafing ? 1 : 0);
 
 	SetStrafeMode(CharacterEquipmentComponent->IsEquipped());
 
@@ -82,6 +105,12 @@ void AMyPlayerCharacter::OnEquipmentSlotChanged()
 void AMyPlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+
+	// ЗОНД 13.12 (старт без нажатий): серверная сторона
+	UE_LOG(LogMyProject, Log, TEXT("[ZOND-START] PossessedBy %s: Role=%s, Items=%d, Slot=%d"),
+		*GetName(), *UEnum::GetValueAsString(GetLocalRole()),
+		CharacterEquipmentComponent ? CharacterEquipmentComponent->GetItemCount() : -1,
+		CharacterEquipmentComponent ? static_cast<int32>(CharacterEquipmentComponent->GetCurrentSlot()) : -1);
 
 	// РЕПЛИКАЦИЯ: SetAutonomousProxy(true) сервер учитывает только если у владельца уже есть
 	// Controller (иначе RemoteRole останется SimulatedProxy). Здесь Controller точно есть.
@@ -249,6 +278,12 @@ void AMyPlayerCharacter::SetStrafeMode(bool bEnabled)
 	}
 
 	bIsStrafing = bEnabled;
+	ApplyStrafeModeLocally();
+}
+
+void AMyPlayerCharacter::ApplyStrafeModeLocally()
+{
+	const bool bEnabled = bIsStrafing;
 
 	// Разворот корпуса по камере + отключение доворота по движению = стрейф-локомоция:
 	// WASD уходит в ноги, Direction (CalculateDirection) в бленд-спейсе перестаёт быть нулём.
@@ -453,6 +488,13 @@ void AMyPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AMyPlayerCharacter, bIsMantling);
+	DOREPLIFETIME(AMyPlayerCharacter, bIsStrafing);
+}
+
+void AMyPlayerCharacter::OnRep_IsStrafing()
+{
+	// Клиентская копия/чужой персонаж: применять позу и ориентацию по факту репликации
+	ApplyStrafeModeLocally();
 }
 
 void AMyPlayerCharacter::Mantle(bool bForce)

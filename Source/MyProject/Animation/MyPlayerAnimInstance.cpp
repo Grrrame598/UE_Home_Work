@@ -2,6 +2,7 @@
 
 #include "MyPlayerAnimInstance.h"
 
+#include "MyProject.h"
 #include "Components/CharacterComponents/CharacterEquipmentComponent.h"
 #include "GameFramework/Character.h"
 #include "Characters/MyPlayerCharacter.h"
@@ -37,11 +38,12 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		{
 			ZondNextPrint = Now + 1.f;
 			const AActor* OwnerActor = CachedCharacter.Get();
-			UE_LOG(LogMyProject, Log, TEXT("[ZOND-ANIM] %s: ItemType=%d, Strafe=%d, Role=%s, Strafing=%d, Mesh=%d"),
+			UE_LOG(LogMyProject, Log, TEXT("[ZOND-ANIM] [NetMode=%d] %s: ItemType=%d, Strafe=%d, Role=%s, Strafing=%d, Mesh=%d"),
+				(OwnerActor && OwnerActor->GetWorld()) ? static_cast<int32>(OwnerActor->GetWorld()->GetNetMode()) : -1,
 				*GetNameSafe(OwnerActor), static_cast<int32>(CurrentEquippedItemType), bIsStrafing ? 1 : 0,
 				OwnerActor ? *UEnum::GetValueAsString(OwnerActor->GetLocalRole()) : TEXT("null"),
-				CachedCharacter.IsValid() ? CachedCharacter->IsStrafing() : 0,
-				CachedCharacter.IsValid() && CachedCharacter->GetMesh() ? 1 : 0);
+				IsValid(CachedCharacter.Get()) ? CachedCharacter->IsStrafing() : 0,
+				IsValid(CachedCharacter.Get()) && CachedCharacter->GetMesh() ? 1 : 0);
 		}
 	}
 
