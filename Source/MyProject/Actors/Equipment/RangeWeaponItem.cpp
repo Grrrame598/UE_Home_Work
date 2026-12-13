@@ -76,8 +76,20 @@ void ARangeWeaponItem::StartReload()
 		return;
 	}
 
+	// ДЗ №9 (G): клиент не считает патроны сам — просит сервер (Reliable),
+	// локальный монтаж играет сразу как предсказание
+	if (!HasAuthority())
+	{
+		bIsReloading = true;
+		ServerReload();
+		return;
+	}
+
 	bIsReloading = true;
 	UE_LOG(LogMyProject, Log, TEXT("[%s] начало перезарядки (%.2f с)"), *GetName(), ReloadDuration);
+
+	// Монтаж перезарядки всем (Reliable Multicast на персонаже)
+	Multicast_Reload();
 
 	// Мгновенный вариант (ReloadDuration = 0) — без таймера
 	if (ReloadDuration <= 0.f)
@@ -90,21 +102,32 @@ void ARangeWeaponItem::StartReload()
 		ReloadTimerHandle, this, &ARangeWeaponItem::FinishReload, ReloadDuration, false);
 }
 
+void ARangeWeaponItem::ServerReload_Implementation()
+{
+	// Пришло от клиента-стрелка: стартуем перезарядку на сервере (здесь же уйдёт Multicast)
+	StartReload();
+}
+
+void ARangeWeaponItem::Multicast_Reload_Implementation()
+{
+	// ДЗ №9 (G): монтаж перезарядки у всех, включая самого стрелка
+	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
+	{
+		OwnerCharacter->Multicast_PlayReloadMontage(CharacterReloadMontage);
+	}
+}
+
 void ARangeWeaponItem::FinishReload()
 {
-	// Перезарядку завершает только сервер — RPC будет на этапе G
-	if (HasAuthority())
+	// Перезарядку завершает только сервер — он же и рассылает всё остальным
+	if (!HasAuthority())
 	{
-		bIsReloading = false;
-		Reload();
 		return;
 	}
 
-	// Клиент-стрелок сам знает длительность: просто закрывает своё «перезаряжаюсь» по таймеру
-	if (IsControlledByLocalPlayer())
-	{
-		bIsReloading = false;
-	}
+	// Reload() сам не работает во время перезарядки — снимаем флаг ДО вызова
+	bIsReloading = false;
+	Reload();
 }
 
 bool ARangeWeaponItem::Reload()

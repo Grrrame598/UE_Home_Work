@@ -86,6 +86,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Ammo")
 	void StartReload();
 
+	/** ДЗ №9 (G): клиент просит сервер перезарядить (Reliable) */
+	UFUNCTION(Server, Reliable)
+	void ServerReload();
+
+	/** ДЗ №9 (G): перезарядка видна/слышна всем — монтаж персонажа у всех */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_Reload();
+
 	/** Идёт ли перезарядка */
 	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
 	bool IsReloading() const { return bIsReloading; }
@@ -144,9 +152,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animations")
 	UAnimMontage* CharacterFireMontage = nullptr;
 
+	/** ДЗ №9 (G): монтаж перезарядки персонажа — свой у пистолета и винтовки (ставится в BP) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Animations")
+	UAnimMontage* CharacterReloadMontage = nullptr;
+
 public:
 	/** ДЗ №9: монтаж стрельбы персонажа — чтобы проигрывался у всех (OnRep оружия) */
 	UAnimMontage* GetCharacterFireMontage() const { return CharacterFireMontage; }
+
+	/** ДЗ №9 (G): монтаж перезарядки для всех */
+	UAnimMontage* GetCharacterReloadMontage() const { return CharacterReloadMontage; }
 
 protected:
 

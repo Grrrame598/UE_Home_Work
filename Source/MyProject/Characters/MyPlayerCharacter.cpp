@@ -56,6 +56,12 @@ void AMyPlayerCharacter::Multicast_PlayFireMontage_Implementation(UAnimMontage* 
 	PlayCharacterFireMontage(Montage);
 }
 
+void AMyPlayerCharacter::Multicast_PlayReloadMontage_Implementation(UAnimMontage* Montage)
+{
+	// ДЗ №9 (G): перезарядка видна всем — тот же канал, что и монтаж выстрела
+	PlayCharacterFireMontage(Montage);
+}
+
 void AMyPlayerCharacter::PlayWeaponFireMontageForEveryone()
 {
 	if (CharacterEquipmentComponent)

@@ -169,6 +169,10 @@ public:
 	/** ДЗ №9: проиграть монтаж стрельбы на персонаже (локально) */
 	void PlayWeaponFireMontageForEveryone();
 
+	/** ДЗ №9 (G): проиграть монтаж перезарядки у ВСЕХ (Multicast от оружия) */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayReloadMontage(UAnimMontage* Montage);
+
 	/** Монтаж стрельбы на персонаже (из ABaseWeapon, т.к. он знает монтаж оружия) */
 	void PlayCharacterFireMontage(UAnimMontage* Montage);
 
