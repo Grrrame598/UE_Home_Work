@@ -160,6 +160,12 @@ void UMyProjectMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 	bIsSprinting = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
 	bWantsToMantle = (Flags & FSavedMove_Character::FLAG_Custom_1) != 0;
 
+	// ДЗ №9 (D): дублируем флаг на персонажа — только оттуда он реплицируется и его читает AnimBP
+	if (AMyPlayerCharacter* MyCharacter = Cast<AMyPlayerCharacter>(CharacterOwner))
+	{
+		MyCharacter->SetSprintingFromMovement(bIsSprinting);
+	}
+
 	if (bWantsToMantle && !IsMantling())
 	{
 		if (ACharacter* OwnerCharacter = Cast<ACharacter>(CharacterOwner))

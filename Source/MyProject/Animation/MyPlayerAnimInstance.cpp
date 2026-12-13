@@ -54,10 +54,9 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	bIsCrouching = CachedCharacter->bIsCrouched;
 
 	// ДЗ №9: мантл активен — граф обходит оружейный слой (иначе пистолетная поза перебивает монтаж)
-	if (const UMyProjectMovementComponent* MovementComponent = CachedCharacter->GetMyMovementComponent())
-	{
-		bIsMantling = MovementComponent->IsMantling();
-	}
+	// ВАЖНО (D): флаг берём С ПЕРСОНАЖА — он реплицирован (`bIsMantling`),
+	// а `MovementComponent->IsMantling()` истинно только у владельца (FSavedMove не доезжает до наблюдателей)
+	bIsMantling = CachedCharacter->IsMantling();
 
 	// Аналог UKismetAnimationLibrary::CalculateDirection — чтобы не зависеть от нод шаблона в AnimGraph
 	Direction = 0.f;

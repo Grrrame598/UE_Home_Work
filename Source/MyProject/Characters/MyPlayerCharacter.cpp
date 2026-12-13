@@ -62,6 +62,23 @@ void AMyPlayerCharacter::Multicast_PlayReloadMontage_Implementation(UAnimMontage
 	PlayCharacterFireMontage(Montage);
 }
 
+void AMyPlayerCharacter::Multicast_PlayMantleMontage_Implementation(UAnimMontage* Montage, float StartTime)
+{
+	// ДЗ №9 (D): монтаж мантла раньше игрался только у инициатора — теперь у всех
+	if (!Montage)
+	{
+		return;
+	}
+
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+		{
+			AnimInstance->Montage_Play(Montage, 1.0f, EMontagePlayReturnType::Duration, StartTime);
+		}
+	}
+}
+
 void AMyPlayerCharacter::PlayWeaponFireMontageForEveryone()
 {
 	if (CharacterEquipmentComponent)
@@ -476,6 +493,7 @@ void AMyPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AMyPlayerCharacter, bIsMantling);
+	DOREPLIFETIME(AMyPlayerCharacter, bIsSprinting);
 	DOREPLIFETIME(AMyPlayerCharacter, bIsStrafing);
 }
 
@@ -539,13 +557,8 @@ void AMyPlayerCharacter::Mantle(bool bForce)
 	// ДЗ №9: флаг реплицируется на клиентов; на сервере OnRep не вызывается — логику держим явно
 	bIsMantling = true;
 
-	if (USkeletalMeshComponent* MeshComp = GetMesh())
-	{
-		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
-		{
-			AnimInstance->Montage_Play(MantlingSettings.MantlingMontage, 1.0f, EMontagePlayReturnType::Duration, MantlingParameters.StartTime);
-		}
-	}
+	// ДЗ №9 (D): монтаж мантла — только через Multicast с авторитета, иначе виден только инициатору
+	Multicast_PlayMantleMontage(MantlingSettings.MantlingMontage, MantlingParameters.StartTime);
 
 	UE_LOG(LogMyProject, Log, TEXT("[Mantle] %s: старт подтягивания, высота %.1f"), *GetName(), MantlingHeight);
 }

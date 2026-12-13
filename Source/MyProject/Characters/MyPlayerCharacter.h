@@ -173,6 +173,10 @@ public:
 	UFUNCTION(NetMulticast, Reliable)
 	void Multicast_PlayReloadMontage(UAnimMontage* Montage);
 
+	/** ДЗ №9 (D): монтаж мантла у ВСЕХ — локальный Montage_Play виден только инициатору */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayMantleMontage(UAnimMontage* Montage, float StartTime);
+
 	/** Монтаж стрельбы на персонаже (из ABaseWeapon, т.к. он знает монтаж оружия) */
 	void PlayCharacterFireMontage(UAnimMontage* Montage);
 
@@ -305,8 +309,15 @@ protected:
 	void ApplyStrafeModeLocally();
 
 	/** Бег включён (для AnimBP и стамины в A3) */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "Character | Movement")
 	bool bIsSprinting = false;
+
+public:
+	/** ДЗ №9 (D): сервер выставляет флаг из compressed-flags FSavedMove — сам по себе он живёт только в компоненте,
+	 *  а AnimBP и репликация читают флаг ПЕРСОНАЖА (иначе чужие пешки бегут без анимации) */
+	void SetSprintingFromMovement(bool bInSprinting) { bIsSprinting = bInSprinting; }
+
+protected:
 
 	/** Бег запрещён снаружи (зона замедления, B2) */
 	bool bCanSprintSuppressed = false;
