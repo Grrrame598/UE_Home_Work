@@ -22,6 +22,8 @@ class MYPROJECT_API UAIWeaponComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	/** ДЗ №9: оружие бота тоже реплицируется — клиенты видят его так же, как сервер */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	UAIWeaponComponent();
 
 	/** Стрелять из текущего оружия (вызывает STUShootService) */
@@ -59,7 +61,12 @@ private:
 	/** Спавн и надевание конкретного класса оружия (общая часть Equip/PickupWeapon) */
 	void EquipInternal(TSubclassOf<ABaseWeapon> InWeaponClass);
 
+	/** ДЗ №9: клиентская копия получила оружие бота — надеваем на меш локально */
+	UFUNCTION()
+	void OnRep_CurrentWeapon();
+
 private:
-	UPROPERTY()
+	/** ДЗ №9: реплицируется — клиент надевает оружие бота по OnRep */
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentWeapon)
 	ABaseWeapon* CurrentWeapon = nullptr;
 };

@@ -34,6 +34,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Pickup")
 	void MarkPickedUp();
 
+	/** ДЗ №9: пикап реплицируется (иначе остаётся на клиентах после подбора ботом) */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -46,5 +49,7 @@ protected:
 	TObjectPtr<UStaticMeshComponent> MeshComponent;
 
 private:
+	/** ДЗ №9: флаг меняется на сервере — клиенты гасят пикап репликацией */
+	UPROPERTY(Replicated)
 	bool bPickedUp = false;
 };
