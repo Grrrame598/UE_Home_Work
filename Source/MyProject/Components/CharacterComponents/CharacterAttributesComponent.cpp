@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "MyProject.h"
 #include "Characters/MyPlayerCharacter.h"
+#include "Perception/AISense_Damage.h"
 
 UCharacterAttributesComponent::UCharacterAttributesComponent()
 {
@@ -22,6 +23,8 @@ void UCharacterAttributesComponent::BeginPlay()
 	if (AActor* Owner = GetOwner())
 	{
 		Owner->OnTakeAnyDamage.AddDynamic(this, &UCharacterAttributesComponent::OnTakeAnyDamage);
+		// ВАЖНО: OnTakePointDamage/OnTakeRadialDamage НЕ подписываем — движок после них сам вызывает
+		// OnTakeAnyDamage (AActor::TakeDamage), иначе урон списывается дважды
 	}
 }
 
@@ -106,6 +109,8 @@ float UCharacterAttributesComponent::GetStaminaPercent() const
 	return MaxStamina > 0.f ? Stamina / MaxStamina : 0.f;
 }
 
+	/* Убраны осознанно: движок сам зовёт OnTakeAnyDamage после Point/Radial — иначе урон дважды (фидбек ДЗ №8, п.3) */
+
 void UCharacterAttributesComponent::OnTakeAnyDamage(AActor* DamagedActor, float Damage,
                                                     const UDamageType* DamageType,
                                                     AController* InstigatedBy, AActor* DamageCauser)
@@ -118,6 +123,20 @@ void UCharacterAttributesComponent::OnTakeAnyDamage(AActor* DamagedActor, float 
 	Health = FMath::Max(0.f, Health - Damage);
 	UE_LOG(LogMyProject, Log, TEXT("[Attributes] %s получил %.0f урона, HP %.0f/%.0f"),
 	       *GetNameSafe(DamagedActor), Damage, Health, MaxHealth);
+
+	// Damage-sense бота: ApplyDamage сам его не питает, отчёт отправляем вручную,
+	// иначе STUHasDamageDecorator никогда не взведётся и бот не пойдёт в укрытие
+	if (IsValid(DamagedActor))
+	{
+		const FVector HitLocation = DamageCauser ? DamageCauser->GetActorLocation() : DamagedActor->GetActorLocation();
+		// У гранаты DamageCauser — снаряд, который сразу уничтожается: для перцепции нужен стрелок
+		AActor* PerceivedCauser = DamageCauser;
+		if (InstigatedBy && InstigatedBy->GetPawn())
+		{
+			PerceivedCauser = InstigatedBy->GetPawn();
+		}
+		UAISense_Damage::ReportDamageEvent(GetWorld(), DamagedActor, PerceivedCauser, Damage, HitLocation, HitLocation);
+	}
 
 	if (Health <= 0.f)
 	{
