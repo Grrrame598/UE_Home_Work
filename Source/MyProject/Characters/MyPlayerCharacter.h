@@ -4,15 +4,48 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Camera/CameraComponent.h"
 #include "InputActionValue.h"
 #include "GenericTeamAgentInterface.h"
 #include "Types/MyProjectTypes.h"
 #include "MyPlayerCharacter.generated.h"
 
+class UAnimMontage;
 /**
  * Собственный персонаж для задания «Продвинутое перемещение» (плавание).
  * Каркас: ACharacter + SpringArm + Camera + ориентирование по движению.
  */
+
+/** Настройки мантла (подтягивание на уступ). Перенесено из After_02_04 в ДЗ №9. */
+USTRUCT(BlueprintType)
+struct FMantlingSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	class UAnimMontage* MantlingMontage = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	class UCurveVector* MantlingCurve = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float AnimationCorrectionXY = 65.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float AnimationCorrectionZ = 200.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MaxHeight = 200.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MinHeight = 100.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MaxHeightStartTime = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float MinHeightStartTime = 0.5f;
+};
 UCLASS()
 class MYPROJECT_API AMyPlayerCharacter : public ACharacter, public IGenericTeamAgentInterface
 {
@@ -35,7 +68,7 @@ class MYPROJECT_API AMyPlayerCharacter : public ACharacter, public IGenericTeamA
 	float BaseWalkSpeed = 500.f;
 
 public:
-	AMyPlayerCharacter();
+	AMyPlayerCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	/** IGenericTeamAgentInterface: AI-перцепция различает своих/чужих по этому ID (Player vs Enemy) */
 	virtual FGenericTeamId GetGenericTeamId() const override { return TeamID; }
@@ -88,6 +121,9 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	/** ДЗ №9: Controller уже есть — включаем предметам автономность и переустанавливаем Owner */
+	virtual void PossessedBy(AController* NewController) override;
+
 	/** B1: прыжок инициирует контроллер — он проверяет CanJump перед вызовом Jump() */
 	virtual bool CanJumpInternal_Implementation() const override;
 
@@ -125,7 +161,28 @@ protected:
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 public:
-	/** Бег включён (читает AnimInstance, поэтому public) */
+
+	/** ДЗ №9: проиграть монтаж стрельбы у ВСЕХ (Multicast от стрелявшего оружия) */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayFireMontage(UAnimMontage* Montage);
+
+	/** ДЗ №9: проиграть монтаж стрельбы на персонаже (локально) */
+	void PlayWeaponFireMontageForEveryone();
+
+	/** ДЗ №9 (G): проиграть монтаж перезарядки у ВСЕХ (Multicast от оружия) */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayReloadMontage(UAnimMontage* Montage);
+
+	/** ДЗ №9 (D): монтаж мантла у ВСЕХ — локальный Montage_Play виден только инициатору */
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayMantleMontage(UAnimMontage* Montage, float StartTime);
+
+	/** Монтаж стрельбы на персонаже (из ABaseWeapon, т.к. он знает монтаж оружия) */
+	void PlayCharacterFireMontage(UAnimMontage* Montage);
+
+	/** Текущий слот меняется (в т.ч. репликацией) — AnimBP/стрейф/HUD перечитывают позу */
+	void OnEquipmentSlotChanged();
+
 	UFUNCTION(BlueprintPure, Category = "Character | Movement")
 	bool IsSprinting() const { return bIsSprinting; }
 
@@ -181,7 +238,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character | Movement")
 	bool IsStrafing() const { return bIsStrafing; }
 
-	/** Компонент экипировки: выдает оружие и переключает его наличие */
+	// ДЗ №9: мантл. Перенесено из After_02_04 (GCBaseCharacter + LedgeDetectorComponent).
+
+/** Компонент экипировки: выдает оружие и переключает его наличие */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Components")
 	class UCharacterEquipmentComponent* CharacterEquipmentComponent;
 
@@ -189,17 +248,76 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Components")
 	class UCharacterAttributesComponent* CharacterAttributesComponent;
 
+	/** ДЗ №9: подтягивание на уступ (mantle). bForce — пропустить CanMantle (вызов с сервера) */
+	void Mantle(bool bForce = false);
+
+	/** ДЗ №9: подтягивание идёт (флаг реплицируется, AnimBP гасит плавательный Control Rig) */
+	UFUNCTION(BlueprintPure, Category = "Character | Movement")
+	bool IsMantling() const { return bIsMantling; }
+
+	/** ДЗ №9: конец мантла — гасит реплицируемый флаг */
+	void SetMantlingFinished();
+
+	/** ДЗ №9: сетевая репликация (флаг мантла) */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** ДЗ №9: возвращает свой movement-компонент (машина состояний мантла) */
+	FORCEINLINE class UMyProjectMovementComponent* GetMyMovementComponent() const { return MyMovementComponent; }
+
 	/** Команда персонажа для AI-перцепции. Производные (бот) переопределяют в конструкторе */
 	FGenericTeamId TeamID = FGenericTeamId(static_cast<uint8>(ETeamID::Player));
 
 protected:
+	/** Можно ли сейчас подтянуться (нет активного мантла) */
+	bool CanMantle() const;
+
+	/** ДЗ №9: реплицируемый флаг мантла — включает монтаж на всех клиентах */
+	UFUNCTION()
+	void OnRep_IsMantling();
+
+	UPROPERTY(ReplicatedUsing = OnRep_IsMantling)
+	bool bIsMantling = false;
+
+	/** Выбор Low/High настроек мантла по высоте уступа */
+	const FMantlingSettings& GetMantlingSettings(float LedgeHeight) const;
+
+	/** ДЗ №9: кэш своего movement-компонента */
+	class UMyProjectMovementComponent* MyMovementComponent = nullptr;
+
+	/** ДЗ №9: детектор уступа для мантла */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement | Mantling")
+	class ULedgeDetectorComponent* LedgeDetectorComponent;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character | Movement | Mantling")
+	FMantlingSettings HighMantleSettings;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character | Movement | Mantling")
+	FMantlingSettings LowMantleSettings;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character | Movement | Mantling", meta = (ClampMin = 0.0f, UIMin = 0.0f))
+	float LowMantleMaxHeight = 125.0f;
+
 	/** Режим стрейфа включён (персонаж с оружием: корпус по камере, ноги — в сторону движения) */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")
+	UPROPERTY(ReplicatedUsing = OnRep_IsStrafing, VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")
 	bool bIsStrafing = false;
 
+	/** ДЗ №9: OnRep стрейфа — клиент включает позу/ориентацию без сервера */
+	UFUNCTION()
+	void OnRep_IsStrafing();
+
+	/** Применение флагов стрейфа к ориентации (общая часть сервера и OnRep на клиенте) */
+	void ApplyStrafeModeLocally();
+
 	/** Бег включён (для AnimBP и стамины в A3) */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Movement")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "Character | Movement")
 	bool bIsSprinting = false;
+
+public:
+	/** ДЗ №9 (D): сервер выставляет флаг из compressed-flags FSavedMove — сам по себе он живёт только в компоненте,
+	 *  а AnimBP и репликация читают флаг ПЕРСОНАЖА (иначе чужие пешки бегут без анимации) */
+	void SetSprintingFromMovement(bool bInSprinting) { bIsSprinting = bInSprinting; }
+
+protected:
 
 	/** Бег запрещён снаружи (зона замедления, B2) */
 	bool bCanSprintSuppressed = false;

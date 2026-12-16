@@ -1,23 +1,42 @@
 // Огнестрельное оружие (пистолет) — наследник ABaseWeapon.
 
 #include "RangeWeaponItem.h"
+#include "Types/MyProjectShotInfo.h"
 
 #include "MyProject.h"
 #include "Actors/Projectiles/MyProjectile.h"
 #include "Animation/AnimInstance.h"
+#include "Characters/MyPlayerCharacter.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/Weapon/WeaponBarellComponent.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 
 // --- A5: патроны -----------------------------------------------------------
 
+bool ARangeWeaponItem::IsControlledByLocalPlayer() const
+{
+	// Listen-сервер играет сам за себя — его выстрел тоже локальный
+	if (GetNetMode() != NM_Client)
+	{
+		return true;
+	}
+
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	return OwnerPawn && OwnerPawn->IsLocallyControlled();
+}
+
 void ARangeWeaponItem::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// ДЗ №9: без контроллера/авторитета сетевые вызовы молчат — ловим сразу
+	UE_LOG(LogMyProject, Log, TEXT("[%s] BeginPlay: bReplicates=%d, AutonomousProxy=%d, Role=%s"),
+		*GetName(), bReplicates ? 1 : 0, IsNetMode(NM_Client) ? 1 : 0, *UEnum::GetValueAsString(GetLocalRole()));
 
 	// Раскладываем стартовые значения по правилам (обойма не больше магазина)
 	AmmoInMag = FMath::Clamp(AmmoInMag, 0, MagSize);
@@ -57,8 +76,20 @@ void ARangeWeaponItem::StartReload()
 		return;
 	}
 
+	// ДЗ №9 (G): клиент не считает патроны сам — просит сервер (Reliable),
+	// локальный монтаж играет сразу как предсказание
+	if (!HasAuthority())
+	{
+		bIsReloading = true;
+		ServerReload();
+		return;
+	}
+
 	bIsReloading = true;
 	UE_LOG(LogMyProject, Log, TEXT("[%s] начало перезарядки (%.2f с)"), *GetName(), ReloadDuration);
+
+	// Монтаж перезарядки всем (Reliable Multicast на персонаже)
+	Multicast_Reload();
 
 	// Мгновенный вариант (ReloadDuration = 0) — без таймера
 	if (ReloadDuration <= 0.f)
@@ -71,8 +102,30 @@ void ARangeWeaponItem::StartReload()
 		ReloadTimerHandle, this, &ARangeWeaponItem::FinishReload, ReloadDuration, false);
 }
 
+void ARangeWeaponItem::ServerReload_Implementation()
+{
+	// Пришло от клиента-стрелка: стартуем перезарядку на сервере (здесь же уйдёт Multicast)
+	StartReload();
+}
+
+void ARangeWeaponItem::Multicast_Reload_Implementation()
+{
+	// ДЗ №9 (G): монтаж перезарядки у всех, включая самого стрелка
+	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
+	{
+		OwnerCharacter->Multicast_PlayReloadMontage(CharacterReloadMontage);
+	}
+}
+
 void ARangeWeaponItem::FinishReload()
 {
+	// Перезарядку завершает только сервер — он же и рассылает всё остальным
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// Reload() сам не работает во время перезарядки — снимаем флаг ДО вызова
 	bIsReloading = false;
 	Reload();
 }
@@ -126,7 +179,13 @@ ARangeWeaponItem::ARangeWeaponItem()
 
 void ARangeWeaponItem::Shot()
 {
-	// 0. Патроны: без них только сухой клик
+	// 0. Только клиентская сторона собирает выстрел: на сервере он уже пришёл через RPC
+	if (HasAuthority() && !IsControlledByLocalPlayer())
+	{
+		return;
+	}
+
+	// 0.1. Патроны: без них только сухой клик
 	if (!HasAmmo())
 	{
 		// Во время перезарядки не спамим лог на каждый клик
@@ -147,42 +206,108 @@ void ARangeWeaponItem::Shot()
 		return;
 	}
 
-	SetAmmoInMag(AmmoInMag - 1);
-	UE_LOG(LogMyProject, Log, TEXT("[%s] выстрел: %d / %d"), *GetName(), GetAmmoInMag(), GetMagSize());
-
-	// 1. Анимации (оружие + персонаж)
+	// 1. Монтаж стрелка — сразу (предсказание). Остальным его сыграет реплика
+	// LastShotsInfo через ABaseWeapon::OnRep_LastShotsInfo (COND_SkipOwner до стрелка не доходит).
+	// Только не на авторитете: сервер получит тот же монтаж из OnRep в ServerShot_Implementation.
 	PlayWeaponFireMontage();
 
-	if (ACharacter* CharacterOwner = Cast<ACharacter>(GetOwner()))
+	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
 	{
-		if (CharacterFireMontage && CharacterOwner->GetMesh())
+		if (!OwnerCharacter->HasAuthority())
 		{
-			if (UAnimInstance* CharacterAnimInstance = CharacterOwner->GetMesh()->GetAnimInstance())
-			{
-				CharacterAnimInstance->Montage_Play(CharacterFireMontage);
-			}
+			OwnerCharacter->PlayCharacterFireMontage(CharacterFireMontage);
 		}
 	}
 
-	// 2. Сам выстрел — базовая реализация из ABaseWeapon (трасса + урон + эффекты)
-	Super::Shot();
-}
-
-void ARangeWeaponItem::AltShot()
-{
-	UWorld* World = GetWorld();
-	if (!World || !GrenadeProjectileClass)
-	{
-		UE_LOG(LogMyProject, Warning, TEXT("[%s] AltShot: не задан GrenadeProjectileClass"), *GetName());
-		return;
-	}
-
-	// Направление берём тем же способом, что и для обычного выстрела:
-	// из камеры игрока либо по направлению ствола (переключается клавишей R).
+	// 2. Собираем выстрел и отправляем на сервер (в трассе — камера или дуло, см. ShotOriginType)
 	FVector ShotStart = FVector::ZeroVector;
 	FVector ShotDirection = GetActorForwardVector();
 	AController* InstigatorController = nullptr;
 	GetShotOrigin(ShotStart, ShotDirection, InstigatorController);
+
+	if (!WeaponBarell)
+	{
+		return;
+	}
+
+	FShotInfo ShotInfo = WeaponBarell->MakeShotInfo(ShotStart, ShotDirection);
+
+	// Свои эффекты (вспышка/трасса) играем локально — сервер не пришлёт их обратно (COND_SkipOwner)
+	WeaponBarell->PlayShotFX(ShotInfo);
+
+	// Предсказание патронов: чтобы HUD не отставал на один выстрел (сервер исправит через OnRep)
+	SetAmmoInMag(AmmoInMag - 1);
+
+	TArray<FShotInfo> ShotsInfo;
+	ShotsInfo.Add(ShotInfo);
+
+	ServerShot(ShotsInfo);
+}
+
+void ARangeWeaponItem::ServerShot_Implementation(const TArray<FShotInfo>& ShotsInfo)
+{
+	// Урон/трасса — на сервере (база), а патроны списываем тоже только здесь
+	Super::ServerShot_Implementation(ShotsInfo);
+
+	if (!HasAuthority() || bIsReloading)
+	{
+		return;
+	}
+
+	// Монтаж остальным — НЕ отсюда: его играет ABaseWeapon::OnRep_LastShotsInfo по реплике
+	// LastShotsInfo (схема лекции: анимация по колбэку). Свой монтаж стрелок уже сыграл в Shot().
+
+	SetAmmoInMag(AmmoInMag - ShotsInfo.Num());
+
+	if (AmmoInMag <= 0 && bAutoReload)
+	{
+		StartReload();
+	}
+}
+
+void ARangeWeaponItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME_CONDITION(ARangeWeaponItem, AmmoInMag, COND_None);
+}
+
+void ARangeWeaponItem::OnRep_AmmoInMag()
+{
+	OnAmmoChanged.Broadcast(GetAmmoInMag(), GetReserveAmmo());
+}
+
+void ARangeWeaponItem::AltShot()
+{
+	// ДЗ №9: снаряд спавнит только сервер. Клиент собирает направление и шлёт RPC,
+	// иначе на каждой машине летит свой снаряд и урон/взрыв расходятся.
+	FVector ShotStart = FVector::ZeroVector;
+	FVector ShotDirection = GetActorForwardVector();
+	AController* InstigatorController = nullptr;
+	GetShotOrigin(ShotStart, ShotDirection, InstigatorController);
+
+	if (!HasAuthority())
+	{
+		ServerAltShot(ShotDirection);
+		return;
+	}
+
+	AltShotInternal(ShotDirection);
+}
+
+void ARangeWeaponItem::ServerAltShot_Implementation(FVector_NetQuantize ShotDirection)
+{
+	AltShotInternal(ShotDirection);
+}
+
+void ARangeWeaponItem::AltShotInternal(const FVector& ShotDirection)
+{
+	UWorld* World = GetWorld();
+	if (!World || !GrenadeProjectileClass || !HasAuthority())
+	{
+		UE_LOG(LogMyProject, Warning, TEXT("[%s] AltShot: не задан GrenadeProjectileClass или не авторитет"), *GetName());
+		return;
+	}
 
 	// А спавним снаряд из подствольника, а не из камеры
 	const FVector SpawnLocation = UnderbarrelBarell ? UnderbarrelBarell->GetComponentLocation() : GetActorLocation();

@@ -2,12 +2,16 @@
 
 #include "BaseWeapon.h"
 
+#include "RangeWeaponItem.h"
+
 #include "MyProject.h"
+#include "Characters/MyPlayerCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/Weapon/WeaponBarellComponent.h"
 #include "Engine/Engine.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
+#include "Net/UnrealNetwork.h"
 
 ABaseWeapon::ABaseWeapon()
 {
@@ -48,6 +52,60 @@ void ABaseWeapon::GetShotOrigin(FVector& OutStart, FVector& OutDirection, AContr
 	// Тип выстрела №2: из дула оружия
 	OutStart = WeaponBarell ? WeaponBarell->GetComponentLocation() : GetActorLocation();
 	OutDirection = WeaponBarell ? WeaponBarell->GetForwardVector() : GetActorForwardVector();
+}
+
+void ABaseWeapon::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	// REPNOTIFY_Always: содержимое может совпасть — эффекты должны сыграть всё равно
+	DOREPLIFETIME_CONDITION_NOTIFY(ABaseWeapon, LastShotsInfo, COND_SkipOwner, REPNOTIFY_Always);
+}
+
+void ABaseWeapon::OnRep_LastShotsInfo()
+{
+	// Остальные клиенты видят выстрел: трасса и вспышка, без урона (урон считает только сервер)
+	if (WeaponBarell)
+	{
+		for (const FShotInfo& ShotInfo : LastShotsInfo)
+		{
+			WeaponBarell->PlayShotFX(ShotInfo);
+		}
+	}
+
+	// ДЗ №9: монтаж стрельбы — ПО КОЛБЭКУ (как в лекции: анимация не из персонажа, а из OnRep).
+	// Канал LastShotsInfo уже доказан — по нему доезжают вспышка и трасса.
+	// Сервер: OnRep вызывается вручную из ServerShot_Implementation. Стрелок-клиент: COND_SkipOwner,
+	// поэтому свой монтаж он играет в Shot() (предсказание). Остальные клиенты — здесь.
+	if (AMyPlayerCharacter* OwnerCharacter = Cast<AMyPlayerCharacter>(GetOwner()))
+	{
+		if (ARangeWeaponItem* RangeWeapon = Cast<ARangeWeaponItem>(this))
+		{
+			OwnerCharacter->PlayCharacterFireMontage(RangeWeapon->GetCharacterFireMontage());
+		}
+	}
+}
+
+void ABaseWeapon::ServerShot_Implementation(const TArray<FShotInfo>& ShotsInfo)
+{
+	if (!HasAuthority() || !WeaponBarell)
+	{
+		return;
+	}
+
+	LastShotsInfo = ShotsInfo;
+	OnRep_LastShotsInfo();   // на сервере OnRep сам не вызывается — играем эффекты явно
+
+	AController* InstigatorController = nullptr;
+	if (const APawn* OwnerPawn = Cast<APawn>(GetOwner()))
+	{
+		InstigatorController = OwnerPawn->GetController();
+	}
+
+	for (const FShotInfo& ShotInfo : ShotsInfo)
+	{
+		WeaponBarell->ProcessShotDamage(ShotInfo, InstigatorController);
+	}
 }
 
 void ABaseWeapon::Shot()

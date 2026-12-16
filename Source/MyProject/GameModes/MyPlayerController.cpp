@@ -15,6 +15,10 @@
 
 AMyPlayerController::AMyPlayerController()
 {
+	// ДЗ №9: контроллер обязан реплицироваться на своего владельца-клиента,
+	// иначе на клиенте нет local PC → IsLocalController()==false → ввод не биндится
+	bReplicates = true;
+
 	// Управление берём на себя в BeginPlay/SetupInputComponent, тик не нужен
 	bAutoManageActiveCameraTarget = true;
 }
@@ -22,6 +26,10 @@ AMyPlayerController::AMyPlayerController()
 void AMyPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+
+	UE_LOG(LogMyProject, Log, TEXT("[Controller] BeginPlay %s: LocalRole=%s, IsLocal=%d, NetMode=%d"),
+		*GetName(), *UEnum::GetValueAsString(GetLocalRole()), IsLocalController() ? 1 : 0,
+		(int32)GetNetMode());
 
 	EnsureInputDefaults();
 	AddMappingContexts();
@@ -31,11 +39,29 @@ void AMyPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 
-	MyCharacter = Cast<AMyPlayerCharacter>(InPawn);
-	UE_LOG(LogMyProject, Log, TEXT("[Controller] %s: управляет %s"), *GetName(), *GetNameSafe(InPawn));
+	// ДЗ №9: MyCharacter уже выставлен в SetPawn (вызывается из APlayerController::OnPossess
+	// до нас и из ClientRestart на клиенте). Здесь — только диагностика и контексты ввода.
+	UE_LOG(LogMyProject, Log, TEXT("[Controller] %s: управляет %s, LocalRole=%s, IsLocal=%d"),
+		*GetName(), *GetNameSafe(InPawn),
+		*UEnum::GetValueAsString(GetLocalRole()), IsLocalController() ? 1 : 0);
+
+	// ДЗ №9: на клиенте контроллер может получить пешку раньше, чем приедет её реплицируемое состояние
+	if (MyCharacter && !MyCharacter->HasActorBegunPlay())
+	{
+		UE_LOG(LogMyProject, Warning, TEXT("[Controller] %s: пешка ещé не BeginPlay"), *GetName());
+	}
 
 	// Возможно, Pawn уже владел действиями до Possess — контексты добавляем и здесь
 	AddMappingContexts();
+}
+
+void AMyPlayerController::SetPawn(APawn* InPawn)
+{
+	Super::SetPawn(InPawn);
+
+	// ДЗ №9: кэш персонажа. SetPawn вызывается и на сервере (из OnPossess), и на клиенте
+	// (из ClientRestart_Implementation), в отличие от OnPossess, который в UE5.5 на клиенте НЕ зовётся.
+	MyCharacter = Cast<AMyPlayerCharacter>(InPawn);
 }
 
 void AMyPlayerController::OnUnPossess()
@@ -51,9 +77,12 @@ void AMyPlayerController::AddMappingContexts()
 		return;
 	}
 
-	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	ULocalPlayer* LP = GetLocalPlayer();
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = LP ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LP) : nullptr;
 	if (!Subsystem)
 	{
+		UE_LOG(LogMyProject, Error, TEXT("[Controller] %s: нет UEnhancedInputLocalPlayerSubsystem (LocalPlayer=%s)"),
+			*GetName(), LP ? TEXT("ок") : TEXT("NULL"));
 		return;
 	}
 
@@ -117,6 +146,10 @@ void AMyPlayerController::SetupInputComponent()
 	if (CrouchAction)
 	{
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &AMyPlayerController::OnCrouchToggle);
+	}
+	if (MantleAction)
+	{
+		EnhancedInputComponent->BindAction(MantleAction, ETriggerEvent::Started, this, &AMyPlayerController::OnMantle);
 	}
 	if (InteractAction)
 	{
@@ -183,6 +216,13 @@ void AMyPlayerController::EnsureInputDefaults()
 		InteractAction->ValueType = EInputActionValueType::Boolean;
 		InteractAction->bConsumeInput = false;
 	}
+	// ДЗ №9: подтягивание на уступ
+	if (!MantleAction)
+	{
+		MantleAction = NewObject<UInputAction>(this, TEXT("IA_Mantle"));
+		MantleAction->ValueType = EInputActionValueType::Boolean;
+		MantleAction->bConsumeInput = false;
+	}
 
 	if (!GroundMappingContext)
 	{
@@ -241,6 +281,9 @@ void AMyPlayerController::EnsureInputDefaults()
 
 		// Взаимодействие
 		GroundMappingContext->MapKey(InteractAction, EKeys::E);
+
+		// ДЗ №9: мантл (подтягивание на уступ)
+		GroundMappingContext->MapKey(MantleAction, EKeys::X);
 	}
 
 	// --- Плавание ---
@@ -416,6 +459,14 @@ void AMyPlayerController::OnCrouchToggle()
 	if (MyCharacter)
 	{
 		MyCharacter->ChangeCrouchState();
+	}
+}
+
+void AMyPlayerController::OnMantle()
+{
+	if (MyCharacter)
+	{
+		MyCharacter->Mantle();
 	}
 }
 

@@ -6,11 +6,22 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "TimerManager.h"
+#include "Net/UnrealNetwork.h"
 
 AExplosiveProjectile::AExplosiveProjectile()
 {
 	ExplosionComponent = CreateDefaultSubobject<UExplosionComponent>(TEXT("ExplosionComponent"));
 	ExplosionComponent->SetupAttachment(GetRootComponent());
+
+	// ДЗ №9: снаряд должен доехать до клиентов, иначе он виден только на сервере
+	bReplicates = true;
+}
+
+void AExplosiveProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AExplosiveProjectile, bDetonated);
 }
 
 void AExplosiveProjectile::OnProjectileLaunched()
@@ -47,6 +58,13 @@ void AExplosiveProjectile::Detonate()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DetonationTimer);
+	}
+
+	// ДЗ №9: урон и VFX считает только сервер. Клиентский снаряд (если есть) не взрывает второй раз
+	if (!HasAuthority())
+	{
+		Destroy();
+		return;
 	}
 
 	if (ExplosionComponent)

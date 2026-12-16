@@ -5,6 +5,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "Types/MyProjectTypes.h"
+#include "Net/UnrealNetwork.h"
 
 UAIWeaponComponent::UAIWeaponComponent()
 {
@@ -15,10 +16,36 @@ void UAIWeaponComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// ДЗ №9: на клиентских копиях оружие бота приезжает репликой — спавнить только на авторитете
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
 	if (bEquipOnStart)
 	{
 		Equip();
 	}
+}
+
+void UAIWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(UAIWeaponComponent, CurrentWeapon);
+}
+
+void UAIWeaponComponent::OnRep_CurrentWeapon()
+{
+	// Аналог UCharacterEquipmentComponent::ApplySlot — чужая пешка/клиент: только визуал
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+
+	if (!IsValid(CurrentWeapon) || !IsValid(Character) || !IsValid(Character->GetMesh()))
+	{
+		return;
+	}
+
+	CurrentWeapon->OnEquipped(Character->GetMesh(), SocketCharacterWeapon);
 }
 
 void UAIWeaponComponent::Equip()

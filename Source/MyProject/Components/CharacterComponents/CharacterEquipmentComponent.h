@@ -41,6 +41,24 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Equipment")
 	bool IsEquipped() const { return bIsEquipped; }
 
+	/** ЗОНД 13.12: сколько предметов реально в коллекции (диагностика клиента) */
+	int32 GetItemCount() const { return Items.Num(); }
+
+	/** РЕПЛИКАЦИЯ: таймер догона предметов, которые приехали позже OnRep_CurrentSlot */
+	FTimerHandle RetryHandle_RefreshItems;
+
+	/** Таймер догона уже поставлен (не пересоздавать — иначе он крутится вечно) */
+	bool bRefreshRetryScheduled = false;
+
+	/** Сколько повторов догона уже сделано */
+	int32 RefreshRetryCount = 0;
+
+	/** Один повтор догона предметов (таймер, 0.2с) */
+	void RetryRefreshItems();
+
+	/** Снять таймер догона */
+	void ClearRetryTimer();
+
 	/** Выстрел из текущего оружия */
 	void Fire();
 
@@ -63,8 +81,27 @@ public:
 	/** Надеть оружие */
 	void Equip();
 
+	/** ДЗ №9: авторитетное применение слота (с клиента уходит через ServerEquipItemInSlot) */
+	void ApplySlot(EEquipableItemType ItemType);
+
 	/** Снять оружие */
 	void Unequip();
+
+	/**
+	 * ДЗ №9: переустановить Owner предметам уже после possess. Нужно потому, что
+	 * SetAutonomousProxy(true) сервер учитывает только когда у владельца уже есть Controller:
+	 * иначе RemoteRole останется ROLE_SimulatedProxy и Server RPC оружия у клиента не работают.
+	 */
+	void RefreshOwnershipForAutonomousProxy();
+
+	/** ДЗ №9: смена оружия — действие игрока уходит на сервер, дальше реплицируется через CurrentSlot */
+	UFUNCTION(Server, Reliable)
+	void ServerEquipItemInSlot(EEquipableItemType ItemType);
+
+	UFUNCTION()
+	void OnRep_CurrentSlot();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -95,6 +132,9 @@ private:
 	/** Крепление в кобуру/на спину (или скрытие, если сокета нет) */
 	void UnequipItem(EEquipableItemType ItemType);
 
+	/** Клиент: собрать Items из реплицированных предметов-подобъектов персонажа */
+	void RefreshItemsFromReplicated();
+
 	AEquipableItem* GetItem(EEquipableItemType ItemType) const;
 
 	/** Сокет «не в руках» для слота (из HolsterSockets, иначе дефолт по типу) */
@@ -107,7 +147,8 @@ private:
 	UPROPERTY()
 	TMap<EEquipableItemType, TObjectPtr<AEquipableItem>> Items;
 
-	/** Текущий слот */
+	/** Текущий слот (реплицируется: остальные клиенты видят, что взял в руки игрок) */
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentSlot)
 	EEquipableItemType CurrentSlot = EEquipableItemType::None;
 
 	/** Персонаж-владелец компонента */

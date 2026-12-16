@@ -23,16 +23,107 @@
 #include "UObject/UObjectGlobals.h"
 #include "Components/CharacterComponents/CharacterEquipmentComponent.h"
 #include "Components/CharacterComponents/CharacterAttributesComponent.h"
+#include "Components/Movement/LedgeDetectorComponent.h"
+#include "Components/Movement/MyProjectMovementComponent.h"
+#include "Curves/CurveVector.h"
+#include "Animation/AnimMontage.h"
 #include "Actors/Interactive/InteractiveActor.h"
 #include "Actors/Equipment/RangeWeaponItem.h"
 #include "GameModes/MyPlayerController.h"
 #include "UI/MyHUD.h"
 #include "Engine/OverlapResult.h"
+#include "Net/UnrealNetwork.h"
 
 // ---------------------------------------------------------------------------
 // B1: тела оружейных хендлеров. Раньше лежали в MyPlayerCharacterWeapon.cpp,
 // файл удалён при переносе ввода в AMyPlayerController — методы потерялись.
 // ---------------------------------------------------------------------------
+
+void AMyPlayerCharacter::PlayCharacterFireMontage(UAnimMontage* Montage)
+{
+	if (Montage && GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			AnimInstance->Montage_Play(Montage);
+		}
+	}
+}
+
+void AMyPlayerCharacter::Multicast_PlayFireMontage_Implementation(UAnimMontage* Montage)
+{
+	// Доезжает на сервер и все клиенты; сама не ищет оружие — берёт монтаж из аргумента
+	PlayCharacterFireMontage(Montage);
+}
+
+void AMyPlayerCharacter::Multicast_PlayReloadMontage_Implementation(UAnimMontage* Montage)
+{
+	// ДЗ №9 (G): перезарядка видна всем — тот же канал, что и монтаж выстрела
+	PlayCharacterFireMontage(Montage);
+}
+
+void AMyPlayerCharacter::Multicast_PlayMantleMontage_Implementation(UAnimMontage* Montage, float StartTime)
+{
+	// ДЗ №9 (D): монтаж мантла раньше игрался только у инициатора — теперь у всех
+	if (!Montage)
+	{
+		return;
+	}
+
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+		{
+			AnimInstance->Montage_Play(Montage, 1.0f, EMontagePlayReturnType::Duration, StartTime);
+		}
+	}
+}
+
+void AMyPlayerCharacter::PlayWeaponFireMontageForEveryone()
+{
+	if (CharacterEquipmentComponent)
+	{
+		ARangeWeaponItem* Weapon = Cast<ARangeWeaponItem>(CharacterEquipmentComponent->GetCurrentWeapon());
+
+		if (Weapon)
+		{
+			PlayCharacterFireMontage(Weapon->GetCharacterFireMontage());
+		}
+	}
+	else
+	{
+	}
+}
+
+void AMyPlayerCharacter::OnEquipmentSlotChanged()
+{
+	if (!CharacterEquipmentComponent)
+	{
+		return;
+	}
+
+	SetStrafeMode(CharacterEquipmentComponent->IsEquipped());
+
+	if (AMyPlayerController* PC = Cast<AMyPlayerController>(GetController()))
+	{
+		if (AMyHUD* MyHud = Cast<AMyHUD>(PC->GetHUD()))
+		{
+			MyHud->RefreshWeapon();
+		}
+	}
+}
+
+void AMyPlayerCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+
+	// РЕПЛИКАЦИЯ: SetAutonomousProxy(true) сервер учитывает только если у владельца уже есть
+	// Controller (иначе RemoteRole останется SimulatedProxy). Здесь Controller точно есть.
+	if (CharacterEquipmentComponent)
+	{
+		CharacterEquipmentComponent->RefreshOwnershipForAutonomousProxy();
+	}
+}
 
 void AMyPlayerCharacter::Fire()
 {
@@ -93,8 +184,19 @@ void AMyPlayerCharacter::ReloadWeapon()
 
 
 
-AMyPlayerCharacter::AMyPlayerCharacter()
+AMyPlayerCharacter::AMyPlayerCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UMyProjectMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
+	// ДЗ №9: репликация персонажа (без неё клиент не получает autonomous-канал и ввод игнорируется)
+	bReplicates = true;
+	SetReplicateMovement(true);
+
+	// ДЗ №9: свой movement-компонент (машина состояний мантла)
+	MyMovementComponent = Cast<UMyProjectMovementComponent>(GetCharacterMovement());
+
+	// ДЗ №9: детектор уступа для подтягивания
+	LedgeDetectorComponent = CreateDefaultSubobject<ULedgeDetectorComponent>(TEXT("LedgeDetector"));
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
@@ -181,6 +283,12 @@ void AMyPlayerCharacter::SetStrafeMode(bool bEnabled)
 	}
 
 	bIsStrafing = bEnabled;
+	ApplyStrafeModeLocally();
+}
+
+void AMyPlayerCharacter::ApplyStrafeModeLocally()
+{
+	const bool bEnabled = bIsStrafing;
 
 	// Разворот корпуса по камере + отключение доворота по движению = стрейф-локомоция:
 	// WASD уходит в ноги, Direction (CalculateDirection) в бленд-спейсе перестаёт быть нулём.
@@ -366,6 +474,105 @@ bool AMyPlayerCharacter::CanJumpInternal_Implementation() const
 	return Super::CanJumpInternal_Implementation();
 }
 
+void AMyPlayerCharacter::OnRep_IsMantling()
+{
+	// Сюда приходят только клиенты (на сервере OnRep не вызывается)
+	UE_LOG(LogMyProject, Log, TEXT("[Mantle] %s: OnRep bIsMantling=%d, Role=%s"),
+		*GetName(), bIsMantling ? 1 : 0, *UEnum::GetValueAsString(GetLocalRole()));
+}
+
+void AMyPlayerCharacter::SetMantlingFinished()
+{
+	bIsMantling = false;
+	UE_LOG(LogMyProject, Log, TEXT("[Mantle] %s: завершён, Role=%s"),
+		*GetName(), *UEnum::GetValueAsString(GetLocalRole()));
+}
+
+void AMyPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AMyPlayerCharacter, bIsMantling);
+	DOREPLIFETIME(AMyPlayerCharacter, bIsSprinting);
+	DOREPLIFETIME(AMyPlayerCharacter, bIsStrafing);
+}
+
+void AMyPlayerCharacter::OnRep_IsStrafing()
+{
+	// Клиентская копия/чужой персонаж: применять позу и ориентацию по факту репликации
+	ApplyStrafeModeLocally();
+}
+
+void AMyPlayerCharacter::Mantle(bool bForce)
+{
+	if (!(CanMantle() || bForce))
+	{
+		return;
+	}
+
+	if (!LedgeDetectorComponent || !MyMovementComponent || MyMovementComponent->IsMantling())
+	{
+		return;
+	}
+
+	FLedgeDescription LedgeDescription;
+	if (!LedgeDetectorComponent->DetectLedge(LedgeDescription))
+	{
+		return;
+	}
+
+	FMantlingMovementParameters MantlingParameters;
+	MantlingParameters.InitialLocation = GetActorLocation();
+	MantlingParameters.InitialRotation = GetActorRotation();
+	MantlingParameters.TargetLocation = LedgeDescription.Location;
+	MantlingParameters.TargetRotation = LedgeDescription.Rotation;
+
+	const float MantlingHeight = (MantlingParameters.TargetLocation - MantlingParameters.InitialLocation).Z;
+	const FMantlingSettings& MantlingSettings = GetMantlingSettings(MantlingHeight);
+
+	UCurveVector* MantlingCurve = MantlingSettings.MantlingCurve;
+	if (!IsValid(MantlingCurve))
+	{
+		UE_LOG(LogMyProject, Warning, TEXT("[Mantle] %s: не задана MantlingCurve в настройках мантла"), *GetName());
+		return;
+	}
+
+	float MinRange = 0.0f;
+	float MaxRange = 0.0f;
+	MantlingCurve->GetTimeRange(MinRange, MaxRange);
+
+	MantlingParameters.Duration = MaxRange - MinRange;
+	MantlingParameters.MantlingCurve = MantlingCurve;
+
+	const FVector2D SourceRange(MantlingSettings.MinHeight, MantlingSettings.MaxHeight);
+	const FVector2D TargetRange(MantlingSettings.MinHeightStartTime, MantlingSettings.MaxHeightStartTime);
+	MantlingParameters.StartTime = FMath::GetMappedRangeValueClamped(SourceRange, TargetRange, MantlingHeight);
+
+	MantlingParameters.InitialAnimationLocation = MantlingParameters.TargetLocation
+		- MantlingSettings.AnimationCorrectionZ * FVector::UpVector
+		+ MantlingSettings.AnimationCorrectionXY * LedgeDescription.LedgeNormal;
+
+	MyMovementComponent->StartMantle(MantlingParameters);
+
+	// ДЗ №9: флаг реплицируется на клиентов; на сервере OnRep не вызывается — логику держим явно
+	bIsMantling = true;
+
+	// ДЗ №9 (D): монтаж мантла — только через Multicast с авторитета, иначе виден только инициатору
+	Multicast_PlayMantleMontage(MantlingSettings.MantlingMontage, MantlingParameters.StartTime);
+
+	UE_LOG(LogMyProject, Log, TEXT("[Mantle] %s: старт подтягивания, высота %.1f"), *GetName(), MantlingHeight);
+}
+
+bool AMyPlayerCharacter::CanMantle() const
+{
+	return !bIsCrouched && GetCharacterMovement()->IsMovingOnGround();
+}
+
+const FMantlingSettings& AMyPlayerCharacter::GetMantlingSettings(float LedgeHeight) const
+{
+	return LedgeHeight > LowMantleMaxHeight ? HighMantleSettings : LowMantleSettings;
+}
+
 bool AMyPlayerCharacter::CanSprint() const
 {
 	// В воде и в приседе не бежим; стамина проверяется через компонент атрибутов (A3)
@@ -388,7 +595,11 @@ void AMyPlayerCharacter::StartSprint()
 	}
 
 	bIsSprinting = true;
-	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+	// ДЗ №9: скорость ставит сам компонент через GetMaxSpeed и флаг уходит на сервер в FSavedMove
+	if (MyMovementComponent)
+	{
+		MyMovementComponent->SetSprinting(true);
+	}
 	if (CharacterAttributesComponent)
 	{
 		CharacterAttributesComponent->SetSprinting(true);
@@ -399,7 +610,11 @@ void AMyPlayerCharacter::StartSprint()
 void AMyPlayerCharacter::ApplySpeedMultiplier(float Multiplier)
 {
 	const float NewSpeed = BaseWalkSpeed * FMath::Clamp(Multiplier, 0.1f, 1.f);
-	GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : NewSpeed;
+	// ДЗ №9: MaxWalkSpeed — реплицируемое свойство компонента, пишем только на сервере
+	if (HasAuthority())
+	{
+		GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : NewSpeed;
+	}
 	UE_LOG(LogMyProject, Log, TEXT("[Movement] %s скорость ходьбы %.0f (множитель %.2f)"),
 	       *GetName(), NewSpeed, Multiplier);
 }
@@ -412,7 +627,13 @@ void AMyPlayerCharacter::StopSprint()
 	}
 
 	bIsSprinting = false;
-	GetCharacterMovement()->MaxWalkSpeed = BaseWalkSpeed;
+	// ДЗ №9: спринт гаснет через компонент (он же чистит флаг на сервере)
+	if (MyMovementComponent)
+	{
+		MyMovementComponent->SetSprinting(false);
+	}
+	// ДЗ №9: MaxWalkSpeed здесь НЕ трогаем — иначе затирается значение из BP (клиент теряет скорость);
+	// скорость спринта/усталости считает GetMaxSpeed() в movement-компоненте
 	if (CharacterAttributesComponent)
 	{
 		CharacterAttributesComponent->SetSprinting(false);

@@ -2,9 +2,11 @@
 
 #include "MyPlayerAnimInstance.h"
 
+#include "MyProject.h"
 #include "Components/CharacterComponents/CharacterEquipmentComponent.h"
 #include "GameFramework/Character.h"
 #include "Characters/MyPlayerCharacter.h"
+#include "Components/Movement/MyProjectMovementComponent.h"
 
 void UMyPlayerAnimInstance::NativeInitializeAnimation()
 {
@@ -45,9 +47,16 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// Стрейф-локомоция: корпус по камере, ноги — по направлению ввода
 	bIsStrafing = CachedCharacter->IsStrafing();
 
+	// ЗОНД 13.12: печатаем ПОСЛЕ пересчёта — видно, обновляется ли тип в анимации
+
 	// Спринт и присед (A2) — входы State Machine в ABP_Manny
 	bIsSprinting = CachedCharacter->IsSprinting();
 	bIsCrouching = CachedCharacter->bIsCrouched;
+
+	// ДЗ №9: мантл активен — граф обходит оружейный слой (иначе пистолетная поза перебивает монтаж)
+	// ВАЖНО (D): флаг берём С ПЕРСОНАЖА — он реплицирован (`bIsMantling`),
+	// а `MovementComponent->IsMantling()` истинно только у владельца (FSavedMove не доезжает до наблюдателей)
+	bIsMantling = CachedCharacter->IsMantling();
 
 	// Аналог UKismetAnimationLibrary::CalculateDirection — чтобы не зависеть от нод шаблона в AnimGraph
 	Direction = 0.f;
