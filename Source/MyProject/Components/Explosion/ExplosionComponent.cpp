@@ -9,6 +9,13 @@
 #include "Particles/ParticleSystem.h"
 #include "Engine/NetDriver.h"
 
+UExplosionComponent::UExplosionComponent()
+{
+	// ДЗ №9: компонент должен уметь вызывать Multicast (иначе RPC не уйдёт клиентам)
+	// ВАЖНО: только в конструкторе — из BeginPlay движок даёт ensure
+	SetIsReplicatedByDefault(true);
+}
+
 void UExplosionComponent::Multicast_PlayExplosionFX_Implementation(FVector Location)
 {
 	SpawnExplosionFX(Location);
@@ -28,9 +35,6 @@ void UExplosionComponent::SpawnExplosionFX(const FVector& Location)
 void UExplosionComponent::BeginPlay()
 {
 	Super::BeginPlay();
-
-	// ДЗ №9: компонент должен уметь вызывать Multicast (иначе RPC не уйдёт клиентам)
-	SetIsReplicatedByDefault(true);
 }
 
 void UExplosionComponent::Explode(AController* InstigatorController)

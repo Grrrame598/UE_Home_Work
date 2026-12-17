@@ -3,6 +3,7 @@
 #include "Components/CharacterComponents/CharacterAttributesComponent.h"
 
 #include "GameFramework/Actor.h"
+#include "Engine/Engine.h"
 #include "MyProject.h"
 #include "Characters/MyPlayerCharacter.h"
 #include "Perception/AISense_Damage.h"
@@ -63,13 +64,6 @@ void UCharacterAttributesComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	if (bIsSprinting)
 	{
 		Stamina = FMath::Max(0.f, Stamina - SprintStaminaConsumptionVelocity * DeltaTime);
-		LogTimer += DeltaTime;
-		if (LogTimer >= 1.f)
-		{
-			LogTimer = 0.f;
-			UE_LOG(LogMyProject, Log, TEXT("[Attributes] %s стамина %.0f/%.0f"),
-			       *GetNameSafe(GetOwner()), Stamina, MaxStamina);
-		}
 		if (Stamina <= 0.f)
 		{
 			// Стамина кончилась — спринт выключает владелец
@@ -77,22 +71,19 @@ void UCharacterAttributesComponent::TickComponent(float DeltaTime, ELevelTick Ti
 			if (AMyPlayerCharacter* Character = Cast<AMyPlayerCharacter>(GetOwner()))
 			{
 				Character->StopSprint();
+				Character->SetOutOfStamina(true);
 			}
-			UE_LOG(LogMyProject, Log, TEXT("[Attributes] %s -> стамина 0"), *GetNameSafe(GetOwner()));
 		}
 	}
 	else
 	{
-		const float Before = Stamina;
 		Stamina = FMath::Min(MaxStamina, Stamina + StaminaRestoreVelocity * DeltaTime);
-		if (Before < Stamina)
+		// A3: состояние out of stamina снимается только на полном восстановлении
+		if (Stamina >= MaxStamina)
 		{
-			LogTimer += DeltaTime;
-			if (LogTimer >= 1.f)
+			if (AMyPlayerCharacter* Character = Cast<AMyPlayerCharacter>(GetOwner()))
 			{
-				LogTimer = 0.f;
-				UE_LOG(LogMyProject, Log, TEXT("[Attributes] %s стамина %.0f/%.0f (восстановление)"),
-				       *GetNameSafe(GetOwner()), Stamina, MaxStamina);
+				Character->SetOutOfStamina(false);
 			}
 		}
 	}

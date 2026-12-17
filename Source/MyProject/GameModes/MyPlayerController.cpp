@@ -423,7 +423,17 @@ void AMyPlayerController::SwimUp(const FInputActionValue& Value)
 
 void AMyPlayerController::OnJumpStarted()
 {
-	if (!MyCharacter || !MyCharacter->CanJumpPublic())
+	if (!MyCharacter)
+	{
+		return;
+	}
+	// A3 (рекомендация): из приседа прыжок сначала поднимает персонажа
+	if (MyCharacter->bIsCrouched)
+	{
+		MyCharacter->UnCrouch();
+		return;
+	}
+	if (!MyCharacter->CanJumpPublic())
 	{
 		return;
 	}
