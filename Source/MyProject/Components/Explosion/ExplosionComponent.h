@@ -24,6 +24,8 @@ class MYPROJECT_API UExplosionComponent : public USceneComponent
 	GENERATED_BODY()
 
 public:
+	UExplosionComponent();
+
 	/** Взрыв в точке компонента. */
 	/**
 	 * Взрыв в точке компонента.

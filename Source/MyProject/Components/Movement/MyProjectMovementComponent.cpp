@@ -125,6 +125,25 @@ void UMyProjectMovementComponent::PhysicsRotation(float DeltaTime)
 	Super::PhysicsRotation(DeltaTime);
 }
 
+void UMyProjectMovementComponent::SetIsOutOfStamina(bool bInOutOfStamina)
+{
+	if (bIsOutOfStamina == bInOutOfStamina)
+	{
+		return;
+	}
+	bIsOutOfStamina = bInOutOfStamina;
+
+	// В состоянии out of stamina бег останавливается
+	if (bIsOutOfStamina && bIsSprinting)
+	{
+		bIsSprinting = false;
+		if (AMyPlayerCharacter* MyCharacter = Cast<AMyPlayerCharacter>(CharacterOwner))
+		{
+			MyCharacter->StopSprint();
+		}
+	}
+}
+
 float UMyProjectMovementComponent::GetMaxSpeed() const
 {
 	// ДЗ №9: базовый UCharacterMovementComponent::GetMaxSpeed() на НЕ-авторитете возвращает 0,

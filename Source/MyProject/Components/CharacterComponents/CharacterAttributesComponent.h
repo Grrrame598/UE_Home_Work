@@ -90,7 +90,7 @@ protected:
 
 	/** Восстановление стамины в покое, единиц в секунду */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Attributes")
-	float StaminaRestoreVelocity = 25.f;
+	float StaminaRestoreVelocity = 15.f;
 
 	/** Обработчик OnTakeAnyDamage: вычитает HP, на нуле — OnDeath */
 	UFUNCTION()
@@ -107,7 +107,7 @@ private:
 	bool bIsSprinting = false;
 
 	/** Аккумулятор для лога стамины раз в секунду */
-	float LogTimer = 0.f;
+	
 
 	/** Последние разосланные в HUD значения (чтобы не спамить каждый тик) */
 	float LastHealthPercent = -1.f;
