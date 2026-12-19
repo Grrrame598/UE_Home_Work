@@ -65,6 +65,9 @@ protected:
 	/** A5: перезарядка текущего оружия (F) */
 	void OnReload();
 
+	/** ДЗ №10: инвентарь (I) */
+	void OnInventory();
+
 	// --- Ассеты ввода ---
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
@@ -121,6 +124,10 @@ protected:
 	/** A5: перезарядка (F) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* ReloadAction;
+
+	/** ДЗ №10: инвентарь (I) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	UInputAction* InventoryAction;
 
 private:
 	UPROPERTY(Transient)

@@ -127,6 +127,23 @@ float UCharacterAttributesComponent::GetStaminaPercent() const
 	return MaxStamina > 0.f ? Stamina / MaxStamina : 0.f;
 }
 
+void UCharacterAttributesComponent::RestoreStamina(float Amount)
+{
+	if (Amount <= 0.f)
+	{
+		return;
+	}
+
+	const float Before = Stamina;
+	Stamina = FMath::Min(MaxStamina, Stamina + Amount);
+	if (Stamina > Before)
+	{
+		UE_LOG(LogMyProject, Log, TEXT("[Attributes] %s стамина +%.0f, %.0f/%.0f"),
+		       *GetNameSafe(GetOwner()), Stamina - Before, Stamina, MaxStamina);
+		BroadcastAttributes();
+	}
+}
+
 	/* Убраны осознанно: движок сам зовёт OnTakeAnyDamage после Point/Radial — иначе урон дважды (фидбек ДЗ №8, п.3) */
 
 void UCharacterAttributesComponent::OnTakeAnyDamage(AActor* DamagedActor, float Damage,

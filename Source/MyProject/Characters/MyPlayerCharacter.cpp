@@ -3,7 +3,8 @@
 #include "Characters/MyPlayerCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CharacterComponents/CharacterAttributesComponent.h"
-#include "Animation/AnimInstance.h"
+#include "Components/CharacterComponents/CharacterInventoryComponent.h"
+#include "Inventory/Items/InventoryItem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -240,6 +241,9 @@ AMyPlayerCharacter::AMyPlayerCharacter(const FObjectInitializer& ObjectInitializ
 	// Атрибуты персонажа (A3): HP и стамина
 	CharacterAttributesComponent = CreateDefaultSubobject<UCharacterAttributesComponent>(TEXT("CharacterAttributes"));
 
+	// ДЗ №10: инвентарь (Capacity 16, виджет WBP_InventoryView задаётся в BP персонажа)
+	InventoryComponent = CreateDefaultSubobject<UCharacterInventoryComponent>(TEXT("InventoryComponent"));
+
 	// Существующие меш и AnimBP проекта (Manny)
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> SKManny(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny.SKM_Manny"));
 	if (SKManny.Succeeded())
@@ -380,6 +384,40 @@ void AMyPlayerCharacter::Interact()
 	}
 
 	UE_LOG(LogMyProject, Log, TEXT("[Interact] %s: интерактивный объект не найден"), *GetName());
+}
+
+// ДЗ №10: подобрать предмет в инвентарь (вызывается Pickable-акторами по E).
+// Возвращает true, если предмет реально лёг в слот (тогда актор себя Destroy-ит).
+bool AMyPlayerCharacter::PickUpItem(UInventoryItem* Item)
+{
+	if (Item == nullptr || InventoryComponent == nullptr)
+	{
+		return false;
+	}
+
+	const bool bAdded = InventoryComponent->AddItem(Item, 1);
+	if (bAdded)
+	{
+		UE_LOG(LogMyProject, Log, TEXT("[Inventory] %s подобрал %s"), *GetName(), *Item->GetDataTableID().ToString());
+	}
+	return bAdded;
+}
+
+// ДЗ №10: открыть/закрыть инвентарь (клавиша I). InputMode переключает контроллер.
+void AMyPlayerCharacter::UseInventory()
+{
+	if (InventoryComponent == nullptr)
+	{
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(Controller);
+	if (PC == nullptr)
+	{
+		return;
+	}
+
+	InventoryComponent->ToggleViewInventory(PC);
 }
 
 void AMyPlayerCharacter::Move(const FInputActionValue& Value)

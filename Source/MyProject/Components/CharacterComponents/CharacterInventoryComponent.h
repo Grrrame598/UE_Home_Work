@@ -1,0 +1,90 @@
+// ДЗ №10: компонент инвентаря персонажа (лекция Recording 13-19).
+// Слоты: Item + Count, делегат обновления слота, Capacity = 16 (4x4 сетка).
+// Опционально создаёт виджет инвентаря (Э2: UInventoryViewWidget) по Toggle UI.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "CharacterInventoryComponent.generated.h"
+
+class UInventoryItem;
+class UInventoryViewWidget;
+class APlayerController;
+
+/** Один слот инвентаря: предмет + количество, с делегатом обновления для виджета */
+USTRUCT(BlueprintType)
+struct FInventorySlot
+{
+	GENERATED_BODY()
+
+public:
+	DECLARE_DELEGATE(FInventorySlotUpdate)
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TWeakObjectPtr<UInventoryItem> Item;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Count = 0;
+
+	void BindOnInventorySlotUpdate(const FInventorySlotUpdate& Callback) const;
+	void UnbindOnInventorySlotUpdate();
+	void UpdateSlotState();
+	void ClearSlot();
+
+private:
+	mutable FInventorySlotUpdate OnInventorySlotUpdate;
+};
+
+UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
+class MYPROJECT_API UCharacterInventoryComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	/** Открыть/закрыть виджет инвентаря (клавиша I, лекция Recording 19) */
+	void OpenViewInventory(APlayerController* PlayerController);
+	void CloseViewInventory();
+	bool IsViewVisible() const;
+	void ToggleViewInventory(APlayerController* PlayerController);
+
+	int32 GetCapacity() const { return Capacity; }
+	bool HasFreeSlot() const;
+
+	/** Добавить предмет в первый свободный слот. Count — сколько штук положить */
+	bool AddItem(TWeakObjectPtr<UInventoryItem> ItemToAdd, int32 Count = 1);
+
+	/** Убрать предмет по DataTableID (расход, выброс — Э4/Э5) */
+	bool RemoveItem(FName ItemID);
+
+	/** Копия всех слотов (виджет, сортировка) */
+	TArray<FInventorySlot> GetAllItemsCopy() const;
+	TArray<FText> GetAllItemsNames() const;
+
+	/** Слот по индексу (drag&drop, сортировка — Э4/Э5) */
+	const FInventorySlot* GetSlot(int32 Index) const;
+
+protected:
+	UPROPERTY(EditAnywhere, Category = "Items")
+	TArray<FInventorySlot> InventorySlots;
+
+	/** Класс виджета инвентаря (WBP_InventoryView, назначается в BP/Э7) */
+	UPROPERTY(EditAnywhere, Category = "View settings")
+	TSubclassOf<UInventoryViewWidget> InventoryViewWidgetClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory settings", meta = (ClampMin = 1, UIMin = 1))
+	int32 Capacity = 16;
+
+	virtual void BeginPlay() override;
+
+	void CreateViewWidget(APlayerController* PlayerController);
+
+	FInventorySlot* FindItemSlot(FName ItemID);
+	FInventorySlot* FindFreeSlot();
+
+private:
+	UPROPERTY()
+	TObjectPtr<UInventoryViewWidget> InventoryViewWidget;
+
+	int32 ItemsInInventory = 0;
+};
