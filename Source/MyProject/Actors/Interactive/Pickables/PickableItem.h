@@ -39,6 +39,11 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
 	TObjectPtr<UStaticMeshComponent> MeshComponent;
 
+	/** Сфера взаимодействия (ECC_Visibility=Block). Меши без простой коллизии (пистолет/винтовка: prims=0)
+	 *  без неё не видны свипу/оверлапу — Диагностика: зонд 14:15 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
+	TObjectPtr<class USphereComponent> InteractionSphere;
+
 	/** IInteractiveActor: подбор по E. Конкретный предмет реализуют наследники */
 	virtual void Interact_Implementation(AMyPlayerCharacter* Caller) override {}
 

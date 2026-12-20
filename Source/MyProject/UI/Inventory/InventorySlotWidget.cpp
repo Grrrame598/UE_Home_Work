@@ -120,10 +120,20 @@ void UInventorySlotWidget::NativeOnDragCancelled(const FDragDropEvent& InDragDro
 		return;
 	}
 
-	// Drop не состоялся (бросили мимо слота) — возвращаем предмет в исходный слот
-	if (!LinkedSlot->Item.IsValid())
+	if (LinkedSlot->Item.IsValid())
 	{
-		LinkedSlot->Item = TWeakObjectPtr<UInventoryItem>(Cast<UInventoryItem>(InOperation->Payload));
-		LinkedSlot->UpdateSlotState();
+		return;
 	}
+
+	// ДЗ №10 шаг 4 (СВОЁ): бросок МИМО слотов = выброс предмета в мир.
+	// Компонент спорниг пикап по LineTrace и чистит слот; если не удалось — возвращаем предмет обратно.
+	UCharacterInventoryComponent* Component = OwningInventoryComponent.Get();
+	if (Component != nullptr && SlotIndex != INDEX_NONE && Component->DropItem(SlotIndex))
+	{
+		return;
+	}
+
+	LinkedSlot->Item = TWeakObjectPtr<UInventoryItem>(Cast<UInventoryItem>(InOperation->Payload));
+	LinkedSlot->Count = FMath::Max(1, LinkedSlot->Count);
+	LinkedSlot->UpdateSlotState();
 }

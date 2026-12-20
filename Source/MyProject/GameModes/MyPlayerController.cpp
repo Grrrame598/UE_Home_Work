@@ -5,6 +5,7 @@
 
 #include "Characters/MyPlayerCharacter.h"
 #include "Components/CharacterComponents/CharacterInventoryComponent.h"
+#include "UI/Inventory/InventoryViewWidget.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -568,16 +569,22 @@ void AMyPlayerController::OnInventory()
 	const UCharacterInventoryComponent* Inventory = MyCharacter->GetInventoryComponent();
 	const bool bVisible = Inventory != nullptr && Inventory->IsViewVisible();
 
+	bShowMouseCursor = bVisible;
+
 	if (bVisible)
 	{
 		FInputModeGameAndUI InputMode;
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		InputMode.SetHideCursorDuringCapture(false);
+		// ДЗ №10: без фокуса на виджете GameAndUI съедает I — окно не закрывается
+		if (UInventoryViewWidget* View = Inventory->GetViewWidget())
+		{
+			InputMode.SetWidgetToFocus(View->TakeWidget());
+		}
 		SetInputMode(InputMode);
 	}
 	else
 	{
 		SetInputMode(FInputModeGameOnly());
 	}
-	bShowMouseCursor = bVisible;
 }

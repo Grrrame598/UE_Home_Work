@@ -1,6 +1,12 @@
 #include "Components/CharacterComponents/CharacterInventoryComponent.h"
 #include "Inventory/Items/InventoryItem.h"
+#include "Inventory/Items/InventoryItemData.h"
+#include "Actors/Interactive/Pickables/PickableItem.h"
 #include "UI/Inventory/InventoryViewWidget.h"
+#include "GameFramework/Actor.h"
+#include "Engine/World.h"
+#include "Engine/EngineTypes.h"
+#include "GameFramework/Character.h"
 
 void UCharacterInventoryComponent::OpenViewInventory(APlayerController* PlayerController)
 {
@@ -102,6 +108,122 @@ const FInventorySlot* UCharacterInventoryComponent::GetSlot(int32 Index) const
 	return InventorySlots.IsValidIndex(Index) ? &InventorySlots[Index] : nullptr;
 }
 
+// --- ДЗ №10 шаг 4 (СВОЁ): выброс предмета в мир ---
+
+FVector UCharacterInventoryComponent::FindDropLocation() const
+{
+	AActor* Owner = GetOwner();
+	if (Owner == nullptr)
+	{
+		return FVector::ZeroVector;
+	}
+
+	const FVector Start = Owner->GetActorLocation() + FVector(0.f, 0.f, 50.f);
+	const FVector Direction = Owner->GetActorForwardVector();
+	const FVector End = Start + Direction * 120.f - FVector(0.f, 0.f, 300.f);
+
+	FHitResult Hit;
+	FCollisionQueryParams Params(FName("InventoryDrop"), false, Owner);
+	if (Owner->GetWorld() != nullptr &&
+		Owner->GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	{
+		return Hit.ImpactPoint + FVector(0.f, 0.f, 20.f);
+	}
+	// не попали в пол — бросаем у ног
+	return Owner->GetActorLocation() + Direction * 80.f;
+}
+
+bool UCharacterInventoryComponent::DropItem(int32 SlotIndex)
+{
+	if (!InventorySlots.IsValidIndex(SlotIndex))
+	{
+		return false;
+	}
+
+	FInventorySlot& Slot = InventorySlots[SlotIndex];
+	UInventoryItem* Item = Slot.Item.Get();
+	if (Item == nullptr)
+	{
+		return false;
+	}
+
+	const FInventoryItemTableRow* Row = FInventoryItemDataUtils::FindInventoryItemData(Item->GetDataTableID());
+	if (Row == nullptr || !Row->PickableActorClass)
+	{
+		return false;
+	}
+
+	AActor* Owner = GetOwner();
+	UWorld* World = Owner != nullptr ? Owner->GetWorld() : nullptr;
+	if (World == nullptr)
+	{
+		return false;
+	}
+
+	const FVector Location = FindDropLocation();
+	const FRotator Rotation(0.f, Owner->GetActorRotation().Yaw, 0.f);
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	APickableItem* Pickable = World->SpawnActor<APickableItem>(Row->PickableActorClass, Location, Rotation, SpawnParams);
+	if (Pickable == nullptr)
+	{
+		return false;
+	}
+
+	// Перенос состояния предмета (Count/патроны) в пикап
+	Item->CopyStateToPickable(Pickable);
+
+	Slot.ClearSlot();
+	ItemsInInventory--;
+
+	if (IsValid(InventoryViewWidget))
+	{
+		InventoryViewWidget->RefreshView(InventorySlots);
+	}
+	return true;
+}
+
+// --- ДЗ №10 шаг 5 (СВОЁ): сортировка ---
+
+void UCharacterInventoryComponent::SortInventory()
+{
+	// SortCategory по возрастанию (0 — оружие, 1 — расходники),
+	// внутри категории — по Value по убыванию (ценность).
+	// Пустые слоты — в конец.
+	auto RowOf = [](const FInventorySlot& Slot) -> const FInventoryItemTableRow*
+	{
+		return Slot.Item.IsValid() ? FInventoryItemDataUtils::FindInventoryItemData(Slot.Item->GetDataTableID()) : nullptr;
+	};
+
+	InventorySlots.StableSort([&RowOf](const FInventorySlot& A, const FInventorySlot& B)
+	{
+		const FInventoryItemTableRow* RowA = RowOf(A);
+		const FInventoryItemTableRow* RowB = RowOf(B);
+
+		const bool bEmptyA = RowA == nullptr;
+		const bool bEmptyB = RowB == nullptr;
+		if (bEmptyA != bEmptyB)
+		{
+			return bEmptyA ? false : true; // пустые — в конец
+		}
+		if (bEmptyA && bEmptyB)
+		{
+			return false;
+		}
+		if (RowA->SortCategory != RowB->SortCategory)
+		{
+			return RowA->SortCategory < RowB->SortCategory;
+		}
+		return RowA->Value > RowB->Value;
+	});
+
+	if (IsValid(InventoryViewWidget))
+	{
+		InventoryViewWidget->RefreshView(InventorySlots);
+	}
+}
+
 void UCharacterInventoryComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -120,6 +242,7 @@ void UCharacterInventoryComponent::CreateViewWidget(APlayerController* PlayerCon
 	}
 
 	InventoryViewWidget = CreateWidget<UInventoryViewWidget>(PlayerController, InventoryViewWidgetClass);
+	InventoryViewWidget->SetOwningInventoryComponent(this);
 	InventoryViewWidget->InitializeViewWidget(InventorySlots);
 }
 

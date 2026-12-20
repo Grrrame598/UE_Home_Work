@@ -46,6 +46,8 @@ public:
 	void OpenViewInventory(APlayerController* PlayerController);
 	void CloseViewInventory();
 	bool IsViewVisible() const;
+	/** Виджет инвентаря (для фокуса ввода — иначе I не закрывает окно) */
+	UInventoryViewWidget* GetViewWidget() const { return InventoryViewWidget; }
 	void ToggleViewInventory(APlayerController* PlayerController);
 
 	int32 GetCapacity() const { return Capacity; }
@@ -64,6 +66,12 @@ public:
 	/** Слот по индексу (drag&drop, сортировка — Э4/Э5) */
 	const FInventorySlot* GetSlot(int32 Index) const;
 
+	/** ДЗ №10 шаг 4 (СВОЁ): выбросить слот — спавн пикапа впереди по земле, состояние переносится */
+	bool DropItem(int32 SlotIndex);
+
+	/** ДЗ №10 шаг 5 (СВОЁ): сортировка по SortCategory, внутри — Value по убыванию */
+	void SortInventory();
+
 protected:
 	UPROPERTY(EditAnywhere, Category = "Items")
 	TArray<FInventorySlot> InventorySlots;
@@ -78,6 +86,9 @@ protected:
 	virtual void BeginPlay() override;
 
 	void CreateViewWidget(APlayerController* PlayerController);
+
+	/** ДЗ №10 шаг 4: точка спавна — LineTrace вперёд-вниз от персонажа */
+	FVector FindDropLocation() const;
 
 	FInventorySlot* FindItemSlot(FName ItemID);
 	FInventorySlot* FindFreeSlot();

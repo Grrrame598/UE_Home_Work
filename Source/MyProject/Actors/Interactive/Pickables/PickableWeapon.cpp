@@ -26,7 +26,6 @@ void APickableWeapon::Interact_Implementation(AMyPlayerCharacter* Caller)
 	UWeaponInventoryItem* Weapon = NewObject<UWeaponInventoryItem>(Caller, ItemData->InventoryItemClass);
 	Weapon->Initialize(DataTableID, ItemData->InventoryItemDescription);
 	Weapon->InitFromPickable(this);
-
 	if (Caller->PickUpItem(Weapon))
 	{
 		Destroy();

@@ -150,11 +150,11 @@ protected:
 
 	/** Дальность взаимодействия по E, см */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character | Interaction")
-	float InteractTraceDistance = 300.f;
+	float InteractTraceDistance = 400.f;
 
 	/** Радиус сферы при E, см — прощает неточное прицеливание */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character | Interaction", meta = (ClampMin = "1.0"))
-	float InteractTraceRadius = 60.f;
+	float InteractTraceRadius = 150.f;
 
 	/** Можно ли сейчас бежать (не в воде, не в приседе, есть стамина) */
 	UFUNCTION(BlueprintPure, Category = "Character | Movement")

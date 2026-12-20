@@ -5,6 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/CharacterComponents/CharacterInventoryComponent.h"
 #include "InventorySlotWidget.generated.h"
 
 struct FInventorySlot;
@@ -25,6 +26,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	void SetItemIcon(UTexture2D* Icon);
 
+	/** Компонент инвентаря, которому принадлежит слот (для выброса Э4) */
+	void SetOwningInventoryComponent(UCharacterInventoryComponent* InComponent) { OwningInventoryComponent = InComponent; }
+
+	/** Индекс слота в массиве компонента (для DropItem) */
+	void SetSlotIndex(int32 InIndex) { SlotIndex = InIndex; }
+
 protected:
 	/** В WBP_InventorySlot Image назвать ровно ImageItemIcon (BindWidget) */
 	UPROPERTY(meta = (BindWidget))
@@ -38,4 +45,9 @@ protected:
 private:
 	/** Слот, за который отвечает виджет (в массиве компонента инвентаря) */
 	FInventorySlot* LinkedSlot = nullptr;
+
+	UPROPERTY()
+	TWeakObjectPtr<UCharacterInventoryComponent> OwningInventoryComponent;
+
+	int32 SlotIndex = INDEX_NONE;
 };

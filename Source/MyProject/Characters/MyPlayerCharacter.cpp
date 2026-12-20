@@ -33,6 +33,7 @@
 #include "GameModes/MyPlayerController.h"
 #include "UI/MyHUD.h"
 #include "Engine/OverlapResult.h"
+#include "Actors/Interactive/Pickables/PickableItem.h"
 #include "Net/UnrealNetwork.h"
 
 // ---------------------------------------------------------------------------
@@ -350,9 +351,13 @@ void AMyPlayerCharacter::Interact()
 	// 2) Запасной вариант: оверлап сферой вокруг персонажа. Если смотрим в стену рядом с дверью
 	//    или камера смотрит мимо — ближайший интерактивный актор в радиусе всё равно откроется.
 	TArray<FOverlapResult> Overlaps;
-	const FVector SphereCenter = GetActorLocation() + FVector(0.f, 0.f, InteractTraceRadius);
+	// HW10: центр сферы — на уровне ног персонажа (пикапы лежат на полу, Z≈40-50:
+	// при центре +80 по вертикали до них было 127 см и сфера R=150 по диагонали не доставала)
+	const FVector SphereCenter = GetActorLocation() + FVector(0.f, 0.f, -50.f);
 
-	if (GetWorld()->OverlapMultiByChannel(Overlaps, SphereCenter, FQuat::Identity, ECC_Visibility, TraceShape, Params))
+	const bool bAnyOverlap = GetWorld()->OverlapMultiByChannel(Overlaps, SphereCenter, FQuat::Identity, ECC_Visibility, TraceShape, Params);
+
+	if (bAnyOverlap)
 	{
 		AActor* BestActor = nullptr;
 		float BestDistSq = TNumericLimits<float>::Max();
