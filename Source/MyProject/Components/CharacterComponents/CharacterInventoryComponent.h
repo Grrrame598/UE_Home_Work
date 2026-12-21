@@ -66,8 +66,8 @@ public:
 	/** Слот по индексу (drag&drop, сортировка — Э4/Э5) */
 	const FInventorySlot* GetSlot(int32 Index) const;
 
-	/** ДЗ №10 шаг 4 (СВОЁ): выбросить слот — спавн пикапа впереди по земле, состояние переносится */
-	bool DropItem(int32 SlotIndex);
+	/** ДЗ №10 шаг 4 (СВОЁ): выбросить предмет (из payload drag) — спавн пикапа впереди по земле */
+	bool DropItem(UInventoryItem* Item, int32 SlotIndex = INDEX_NONE);
 
 	/** ДЗ №10 шаг 5 (СВОЁ): сортировка по SortCategory, внутри — Value по убыванию */
 	void SortInventory();
@@ -96,6 +96,10 @@ protected:
 private:
 	UPROPERTY()
 	TObjectPtr<UInventoryViewWidget> InventoryViewWidget;
+
+	/** Держим предметы живыми: в слотах только TWeakObjectPtr — без сильной ссылки GC удалял предмет (item=пусто, count=1) */
+	UPROPERTY()
+	TArray<TObjectPtr<UInventoryItem>> ItemStorage;
 
 	int32 ItemsInInventory = 0;
 };

@@ -1,4 +1,5 @@
 #include "UI/Inventory/InventorySlotWidget.h"
+#include "MyProject.h"
 #include "Components/CharacterComponents/CharacterInventoryComponent.h"
 #include "Inventory/Items/InventoryItem.h"
 #include "Characters/MyPlayerCharacter.h"
@@ -128,7 +129,8 @@ void UInventorySlotWidget::NativeOnDragCancelled(const FDragDropEvent& InDragDro
 	// ДЗ №10 шаг 4 (СВОЁ): бросок МИМО слотов = выброс предмета в мир.
 	// Компонент спорниг пикап по LineTrace и чистит слот; если не удалось — возвращаем предмет обратно.
 	UCharacterInventoryComponent* Component = OwningInventoryComponent.Get();
-	if (Component != nullptr && SlotIndex != INDEX_NONE && Component->DropItem(SlotIndex))
+	UInventoryItem* PayloadItem = Cast<UInventoryItem>(InOperation->Payload);
+	if (Component != nullptr && SlotIndex != INDEX_NONE && Component->DropItem(PayloadItem, SlotIndex))
 	{
 		return;
 	}

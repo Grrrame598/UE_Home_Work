@@ -1,4 +1,5 @@
 #include "Components/CharacterComponents/CharacterInventoryComponent.h"
+#include "MyProject.h"
 #include "Inventory/Items/InventoryItem.h"
 #include "Inventory/Items/InventoryItemData.h"
 #include "Actors/Interactive/Pickables/PickableItem.h"
@@ -66,6 +67,7 @@ bool UCharacterInventoryComponent::AddItem(TWeakObjectPtr<UInventoryItem> ItemTo
 
 	FreeSlot->Item = ItemToAdd;
 	FreeSlot->Count = Count;
+	ItemStorage.Add(ItemToAdd.Get());
 	ItemsInInventory++;
 	FreeSlot->UpdateSlotState();
 	return true;
@@ -133,15 +135,10 @@ FVector UCharacterInventoryComponent::FindDropLocation() const
 	return Owner->GetActorLocation() + Direction * 80.f;
 }
 
-bool UCharacterInventoryComponent::DropItem(int32 SlotIndex)
+bool UCharacterInventoryComponent::DropItem(UInventoryItem* Item, int32 SlotIndex)
 {
-	if (!InventorySlots.IsValidIndex(SlotIndex))
-	{
-		return false;
-	}
-
-	FInventorySlot& Slot = InventorySlots[SlotIndex];
-	UInventoryItem* Item = Slot.Item.Get();
+	// Предмет берём из payload drag-операции: слот очищается ещé в NativeOnDragDetected,
+	// поэтому к моменту отмены drag в слоте уже пусто (было: «ИСХОД — слот ПУСТ»).
 	if (Item == nullptr)
 	{
 		return false;
@@ -174,8 +171,12 @@ bool UCharacterInventoryComponent::DropItem(int32 SlotIndex)
 	// Перенос состояния предмета (Count/патроны) в пикап
 	Item->CopyStateToPickable(Pickable);
 
-	Slot.ClearSlot();
-	ItemsInInventory--;
+	// Слот на старте drag уже очищен; если предмет всё ещé лежит в слоте — чистим
+	if (InventorySlots.IsValidIndex(SlotIndex) && InventorySlots[SlotIndex].Item.Get() == Item)
+	{
+		InventorySlots[SlotIndex].ClearSlot();
+	}
+	ItemsInInventory = FMath::Max(0, ItemsInInventory - 1);
 
 	if (IsValid(InventoryViewWidget))
 	{

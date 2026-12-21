@@ -267,6 +267,8 @@ void AMyPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// HW10: все пикапы в мире — координаты и расстояние до игрока (убран ZOND)
+
 	// Шаблонный меш манекена — самая частая причина «персонаж-невидимка» и кривой анимации
 	if (!GetMesh() || !GetMesh()->GetSkeletalMeshAsset())
 	{
@@ -337,14 +339,21 @@ void AMyPlayerCharacter::Interact()
 
 		if (AActor* HitActor = Hit.GetActor())
 		{
-			if (HitActor->Implements<UInteractiveActor>())
+			// ДЗ №10 (фикс детерминированности подбора): пикапы свипом НЕ берём —
+			// иначе подбирался предмет в 4 м по взгляду (стоя спиной). Пикапы — только оверлап-сферой рядом.
+			if (HitActor->IsA(APickableItem::StaticClass()))
+			{
+			}
+			else if (HitActor->Implements<UInteractiveActor>())
 			{
 				// BlueprintNativeEvent нельзя звать напрямую (ассерт движка) — только через Execute_
 				IInteractiveActor::Execute_Interact(HitActor, this);
 				return;
 			}
-
-			UE_LOG(LogMyProject, Warning, TEXT("[Interact] %s не реализует IInteractiveActor"), *HitActor->GetName());
+			else
+			{
+				UE_LOG(LogMyProject, Warning, TEXT("[Interact] %s не реализует IInteractiveActor"), *HitActor->GetName());
+			}
 		}
 	}
 
@@ -372,6 +381,7 @@ void AMyPlayerCharacter::Interact()
 			}
 
 			const float DistSq = FVector::DistSquared(Candidate->GetActorLocation(), GetActorLocation());
+
 
 			if (DistSq < BestDistSq)
 			{

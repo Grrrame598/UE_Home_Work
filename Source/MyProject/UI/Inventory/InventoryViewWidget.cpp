@@ -1,4 +1,5 @@
 #include "UI/Inventory/InventoryViewWidget.h"
+#include "MyProject.h"
 #include "UI/Inventory/InventorySlotWidget.h"
 #include "Components/CharacterComponents/CharacterInventoryComponent.h"
 #include "Components/GridPanel.h"
@@ -12,6 +13,17 @@ void UInventoryViewWidget::NativeConstruct()
 	{
 		SortButton->OnClicked.AddUniqueDynamic(this, &UInventoryViewWidget::OnSortButtonClicked);
 	}
+}
+
+FReply UInventoryViewWidget::NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	return Super::NativeOnPreviewMouseButtonDown(InGeometry, InMouseEvent);
+}
+
+FReply UInventoryViewWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	// Клик по окну инвентаря (в т.ч. мимо слотов) НЕ должен уходить в игру (иначе ПКМ = AltFire → граната)
+	return FReply::Handled();
 }
 
 void UInventoryViewWidget::OnSortButtonClicked()

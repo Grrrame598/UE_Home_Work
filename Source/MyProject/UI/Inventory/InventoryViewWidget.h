@@ -60,4 +60,7 @@ protected:
 	void AddItemSlotView(FInventorySlot& SlotToAdd, int32 SlotIndex = INDEX_NONE);
 
 	virtual void NativeConstruct() override;
+
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 };
