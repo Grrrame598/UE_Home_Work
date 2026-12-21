@@ -75,6 +75,10 @@ public:
 	bool IsSprinting() const { return bIsSprinting; }
 	void SetSprinting(bool bInSprinting) { bIsSprinting = bInSprinting; }
 
+	/** A3: стамина на нуле — бег и прыжок запрещены, скорость падает до OutOfStaminaSpeed */
+	FORCEINLINE bool IsOutOfStamina() const { return bIsOutOfStamina; }
+	void SetIsOutOfStamina(bool bInOutOfStamina);
+
 	virtual void StartMantle(const FMantlingMovementParameters& MantlingParameters);
 	void EndMantle();
 

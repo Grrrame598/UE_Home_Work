@@ -79,13 +79,13 @@ protected:
 
 public:
 	/** Обход (A2): GET-ноды C++-свойств в AnimBP не появляются. Чтение без публичного поля. */
-	UFUNCTION(BlueprintPure, Category = "Character animation")
+	UFUNCTION(BlueprintPure, Category = "Character animation", meta = (BlueprintThreadSafe))
 	bool IsSprintingForAnimGraph() const { return bIsSprinting; }
 
-	UFUNCTION(BlueprintPure, Category = "Character animation")
+	UFUNCTION(BlueprintPure, Category = "Character animation", meta = (BlueprintThreadSafe))
 	bool IsCrouchingForAnimGraph() const { return bIsCrouching; }
 
-	UFUNCTION(BlueprintPure, Category = "Character animation")
+	UFUNCTION(BlueprintPure, Category = "Character animation", meta = (BlueprintThreadSafe))
 	bool IsOutOfStaminaForAnimGraph() const { return bIsOutOfStamina; }
 
 	/** ДЗ №9: подтягивание активно — граф обходит оружейный слой */

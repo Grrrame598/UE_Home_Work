@@ -52,6 +52,7 @@ void UMyPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// Спринт и присед (A2) — входы State Machine в ABP_Manny
 	bIsSprinting = CachedCharacter->IsSprinting();
 	bIsCrouching = CachedCharacter->bIsCrouched;
+	bIsOutOfStamina = CachedCharacter->IsOutOfStamina();
 
 	// ДЗ №9: мантл активен — граф обходит оружейный слой (иначе пистолетная поза перебивает монтаж)
 	// ВАЖНО (D): флаг берём С ПЕРСОНАЖА — он реплицирован (`bIsMantling`),

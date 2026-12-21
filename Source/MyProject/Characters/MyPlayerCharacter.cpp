@@ -470,6 +470,11 @@ bool AMyPlayerCharacter::CanJumpInternal_Implementation() const
 	{
 		return false;
 	}
+	// A3: при нуле стамины прыжок запрещён
+	if (bIsOutOfStamina)
+	{
+		return false;
+	}
 
 	return Super::CanJumpInternal_Implementation();
 }
@@ -494,6 +499,7 @@ void AMyPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 	DOREPLIFETIME(AMyPlayerCharacter, bIsMantling);
 	DOREPLIFETIME(AMyPlayerCharacter, bIsSprinting);
+	DOREPLIFETIME(AMyPlayerCharacter, bIsOutOfStamina);
 	DOREPLIFETIME(AMyPlayerCharacter, bIsStrafing);
 }
 
@@ -576,7 +582,7 @@ const FMantlingSettings& AMyPlayerCharacter::GetMantlingSettings(float LedgeHeig
 bool AMyPlayerCharacter::CanSprint() const
 {
 	// В воде и в приседе не бежим; стамина проверяется через компонент атрибутов (A3)
-	if (GetCharacterMovement()->IsSwimming() || bIsCrouched || bCanSprintSuppressed)
+	if (GetCharacterMovement()->IsSwimming() || bIsCrouched || IsSprintSuppressed())
 	{
 		return false;
 	}
@@ -605,6 +611,16 @@ void AMyPlayerCharacter::StartSprint()
 		CharacterAttributesComponent->SetSprinting(true);
 	}
 	UE_LOG(LogMyProject, Log, TEXT("[Movement] %s -> Sprint (%.0f)"), *GetName(), SprintSpeed);
+}
+
+void AMyPlayerCharacter::AddSprintSuppression()
+{
+	++SprintSuppressCount;
+}
+
+void AMyPlayerCharacter::RemoveSprintSuppression()
+{
+	SprintSuppressCount = FMath::Max(0, SprintSuppressCount - 1);
 }
 
 void AMyPlayerCharacter::ApplySpeedMultiplier(float Multiplier)
@@ -639,6 +655,21 @@ void AMyPlayerCharacter::StopSprint()
 		CharacterAttributesComponent->SetSprinting(false);
 	}
 	UE_LOG(LogMyProject, Log, TEXT("[Movement] %s -> Walk (%.0f)"), *GetName(), BaseWalkSpeed);
+}
+
+void AMyPlayerCharacter::SetOutOfStamina(bool bInOutOfStamina)
+{
+	if (bIsOutOfStamina == bInOutOfStamina)
+	{
+		return;
+	}
+	bIsOutOfStamina = bInOutOfStamina;
+
+	if (MyMovementComponent)
+	{
+		MyMovementComponent->SetIsOutOfStamina(bInOutOfStamina);
+	}
+	UE_LOG(LogMyProject, Log, TEXT("[Movement] %s -> OutOfStamina %s"), *GetName(), bInOutOfStamina ? TEXT("ON") : TEXT("OFF"));
 }
 
 void AMyPlayerCharacter::OnSprintStarted()

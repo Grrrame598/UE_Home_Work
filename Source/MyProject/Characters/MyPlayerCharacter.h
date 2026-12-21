@@ -109,9 +109,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Character | Movement")
 	void StopSprint();
 
-	/** Запрет бега извне (зона замедления, B2) */
+	/** Запрет бега извне (зона замедления, B2). Счётчик: несколько зон не гасят друг друга */
+	void AddSprintSuppression();
+	void RemoveSprintSuppression();
+	bool IsSprintSuppressed() const { return SprintSuppressCount > 0; }
+
+	/** A3: стамина на нуле — состояние out of stamina (реплицируется, читается AnimBP и может) */
 	UFUNCTION(BlueprintCallable, Category = "Character | Movement")
-	void SetSprintSuppressed(bool bSuppressed) { bCanSprintSuppressed = !bSuppressed; }
+	void SetOutOfStamina(bool bInOutOfStamina);
+
+	UFUNCTION(BlueprintPure, Category = "Character | Movement")
+	bool IsOutOfStamina() const { return bIsOutOfStamina; }
 
 	/** Множитель скорости ходьбы (1.0 — обычная). Зона замедления ставит 0.5 */
 	UFUNCTION(BlueprintCallable, Category = "Character | Movement")
@@ -312,6 +320,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "Character | Movement")
 	bool bIsSprinting = false;
 
+	/** A3: стамина на нуле (реплицируется — AnimBP читает и на чужих клиентах) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "Character | Movement")
+	bool bIsOutOfStamina = false;
+
 public:
 	/** ДЗ №9 (D): сервер выставляет флаг из compressed-flags FSavedMove — сам по себе он живёт только в компоненте,
 	 *  а AnimBP и репликация читают флаг ПЕРСОНАЖА (иначе чужие пешки бегут без анимации) */
@@ -319,6 +331,6 @@ public:
 
 protected:
 
-	/** Бег запрещён снаружи (зона замедления, B2) */
-	bool bCanSprintSuppressed = false;
+	/** Сколько зон сейчас запрещают бег (B2) */
+	int32 SprintSuppressCount = 0;
 };
