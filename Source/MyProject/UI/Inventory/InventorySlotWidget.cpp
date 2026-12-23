@@ -7,6 +7,8 @@
 #include "Blueprint/DragDropOperation.h"
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
+#include "UI/Inventory/InventoryViewWidget.h"
+#include "Framework/Application/SlateApplication.h"
 
 void UInventorySlotWidget::InitializeItemSlot(FInventorySlot& InventorySlot)
 {
@@ -44,14 +46,13 @@ FReply UInventorySlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry
 		return FReply::Handled();
 	}
 
-	// ПКМ — использовать предмет (аптечка/адреналин): Consume → очистить слот
+	// ПКМ — использовать предмет: Consume через компонент,
+	// чтобы ItemsInInventory и ItemStorage были синхронны
 	if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
-		TWeakObjectPtr<UInventoryItem> LinkedSlotItem = LinkedSlot->Item;
-		AMyPlayerCharacter* ItemOwner = Cast<AMyPlayerCharacter>(LinkedSlotItem->GetOuter());
-		if (LinkedSlotItem->Consume(ItemOwner))
+		if (UCharacterInventoryComponent* Component = OwningInventoryComponent.Get())
 		{
-			LinkedSlot->ClearSlot();
+			Component->ConsumeSlot(SlotIndex);
 		}
 		return FReply::Handled();
 	}
@@ -83,10 +84,11 @@ void UInventorySlotWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
 	}
 	DragOperation->Pivot = EDragPivot::MouseDown;
 	DragOperation->Payload = LinkedSlot->Item.Get();
+	// Индекс исходного слота: по нему возвращаем/обмениваем предмет при drop
+	DragOperation->Tag = FString::FromInt(SlotIndex);
 	OutOperation = DragOperation;
 
-	// Слот освобождаем; если drop не удался — NativeOnDragCancelled вернёт предмет
-	LinkedSlot->ClearSlot();
+	// Слот НЕ чистим: иначе подбор в эту ячейку по ходу drag потеряет предмет
 }
 
 bool UInventorySlotWidget::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
@@ -102,40 +104,64 @@ bool UInventorySlotWidget::NativeOnDrop(const FGeometry& InGeometry, const FDrag
 		return false;
 	}
 
-	// Перенос в пустой слот (перестановкой/обменом займётся Э5-сортировка)
-	if (!LinkedSlot->Item.IsValid())
+	UCharacterInventoryComponent* Component = OwningInventoryComponent.Get();
+	if (Component == nullptr || SlotIndex == INDEX_NONE)
 	{
-		LinkedSlot->Item = TWeakObjectPtr<UInventoryItem>(DroppedItem);
-		LinkedSlot->Count = FMath::Max(1, LinkedSlot->Count);
-		LinkedSlot->UpdateSlotState();
+		return false;
+	}
+
+	const int32 SourceIndex = InOperation->Tag.IsEmpty() ? INDEX_NONE : FCString::Atoi(*InOperation->Tag);
+	if (SourceIndex == INDEX_NONE)
+	{
+		return false;
+	}
+
+	// Дроп на свой же слот — «вернуть на место», а не выброс (MoveSlot вернул бы false → всплыло бы в окно)
+	if (SourceIndex == SlotIndex)
+	{
 		return true;
 	}
 
-	return false;
+	// Перенос/обмен через компонент: слот при drag НЕ чистим (предмет до сих пор в нём)
+	return Component->MoveSlot(SourceIndex, SlotIndex);
 }
 
 void UInventorySlotWidget::NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
+	// Причина вызова OnDragCancelled: drop никто не принял (bDropWasHandled=false).
+	// Это либо отмена внутри окна (отпустили над заголовком/сеткой), либо бросок ЗА
+	// пределы окна (там под курсором нет виджетов UMG → drop некому принять).
 	if (LinkedSlot == nullptr || InOperation == nullptr)
 	{
 		return;
 	}
 
-	if (LinkedSlot->Item.IsValid())
-	{
-		return;
-	}
-
-	// ДЗ №10 шаг 4 (СВОЁ): бросок МИМО слотов = выброс предмета в мир.
-	// Компонент спорниг пикап по LineTrace и чистит слот; если не удалось — возвращаем предмет обратно.
-	UCharacterInventoryComponent* Component = OwningInventoryComponent.Get();
 	UInventoryItem* PayloadItem = Cast<UInventoryItem>(InOperation->Payload);
-	if (Component != nullptr && SlotIndex != INDEX_NONE && Component->DropItem(PayloadItem, SlotIndex))
+	UCharacterInventoryComponent* Component = OwningInventoryComponent.Get();
+	if (PayloadItem == nullptr || Component == nullptr || SlotIndex == INDEX_NONE)
 	{
 		return;
 	}
 
-	LinkedSlot->Item = TWeakObjectPtr<UInventoryItem>(Cast<UInventoryItem>(InOperation->Payload));
-	LinkedSlot->Count = FMath::Max(1, LinkedSlot->Count);
-	LinkedSlot->UpdateSlotState();
+	// Различаем по геометрии окна: курсор вне окна — ОСОЗНАННЫЙ выброс,
+	// курсор в окне — обычная отмена, предмет просто остаётся в слоте.
+	const bool bOutside = IsCursorOutsideView();
+	if (!bOutside)
+	{
+		return;
+	}
+
+	Component->DropItem(PayloadItem, SlotIndex);
+}
+
+bool UInventorySlotWidget::IsCursorOutsideView() const
+{
+	const UCharacterInventoryComponent* Component = OwningInventoryComponent.Get();
+	const UInventoryViewWidget* View = Component != nullptr ? Component->GetViewWidget() : nullptr;
+	if (View == nullptr)
+	{
+		return false;
+	}
+
+	return !View->IsScreenPosOverSlots(FSlateApplication::Get().GetCursorPos());
 }

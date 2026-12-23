@@ -4,6 +4,9 @@
 #include "Components/CharacterComponents/CharacterInventoryComponent.h"
 #include "Components/GridPanel.h"
 #include "Components/Button.h"
+#include "Blueprint/DragDropOperation.h"
+#include "Inventory/Items/InventoryItem.h"
+#include "Framework/Application/SlateApplication.h"
 
 void UInventoryViewWidget::NativeConstruct()
 {
@@ -26,12 +29,69 @@ FReply UInventoryViewWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry
 	return FReply::Handled();
 }
 
+bool UInventoryViewWidget::IsCursorInsideWindow() const
+{
+	// Геометрия user-widget'а = весь вьюпорт (AddToViewport), поэтому берём СЕТКУ слотов —
+	// именно она видимое «окно» инвентаря (лог: outside=0 для броска за сетку).
+	if (GridPanelItemSlots == nullptr)
+	{
+		return true;
+	}
+
+	const FGeometry& GridGeometry = GridPanelItemSlots->GetCachedGeometry();
+	const FVector2D CursorLocal = GridGeometry.AbsoluteToLocal(FSlateApplication::Get().GetCursorPos());
+	const FVector2D GridSize = GridGeometry.GetLocalSize();
+	return CursorLocal.X >= 0.f && CursorLocal.Y >= 0.f && CursorLocal.X <= GridSize.X && CursorLocal.Y <= GridSize.Y;
+}
+
+bool UInventoryViewWidget::IsScreenPosOverSlots(const FVector2D& ScreenPos) const
+{
+	if (GridPanelItemSlots == nullptr)
+	{
+		return false;
+	}
+
+	// Точка броска над слотом/кнопкой — значит это НЕ выброс, а перенос/отмена внутри окна
+	for (UWidget* Child : GridPanelItemSlots->GetAllChildren())
+	{
+		if (Child != nullptr && Child->GetCachedGeometry().IsUnderLocation(ScreenPos))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void UInventoryViewWidget::OnSortButtonClicked()
 {
 	if (UCharacterInventoryComponent* Component = OwningInventoryComponent.Get())
 	{
 		Component->SortInventory();
 	}
+}
+
+bool UInventoryViewWidget::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
+{
+	if (InOperation == nullptr)
+	{
+		return false;
+	}
+
+	UInventoryItem* DroppedItem = Cast<UInventoryItem>(InOperation->Payload);
+	UCharacterInventoryComponent* Component = OwningInventoryComponent.Get();
+	if (DroppedItem == nullptr || Component == nullptr)
+	{
+		return false;
+	}
+
+	const int32 SourceIndex = InOperation->Tag.IsEmpty() ? INDEX_NONE : FCString::Atoi(*InOperation->Tag);
+	if (SourceIndex == INDEX_NONE)
+	{
+		return false;
+	}
+
+	// Слоты drop не поглотили → сюда приходит только бросок мимо сетки = выброс
+	return Component->DropItem(DroppedItem, SourceIndex);
 }
 
 void UInventoryViewWidget::InitializeViewWidget(TArray<FInventorySlot>& InventorySlots)

@@ -1,6 +1,7 @@
 #include "Components/CharacterComponents/CharacterInventoryComponent.h"
 #include "MyProject.h"
 #include "Inventory/Items/InventoryItem.h"
+#include "Characters/MyPlayerCharacter.h"
 #include "Inventory/Items/InventoryItemData.h"
 #include "Actors/Interactive/Pickables/PickableItem.h"
 #include "UI/Inventory/InventoryViewWidget.h"
@@ -82,9 +83,78 @@ bool UCharacterInventoryComponent::RemoveItem(FName ItemID)
 	}
 	// ДЗ №10: слот НЕ удаляем из массива (в референсе RemoveAll — «схлопывает» сетку).
 	// Чистим слот и уменьшаем счётчик — индексы слотов/view стабильны.
-	ItemSlot->ClearSlot();
-	ItemsInInventory--;
+	ReleaseSlot(static_cast<int32>(ItemSlot - InventorySlots.GetData()));
 	return true;
+}
+
+bool UCharacterInventoryComponent::ConsumeSlot(int32 Index)
+{
+	if (!InventorySlots.IsValidIndex(Index) || !InventorySlots[Index].Item.IsValid())
+	{
+		return false;
+	}
+
+	UInventoryItem* Item = InventorySlots[Index].Item.Get();
+	AMyPlayerCharacter* Owner = Cast<AMyPlayerCharacter>(GetOwner());
+	if (!Item->Consume(Owner))
+	{
+		return false;
+	}
+
+	// Расходник съедается целиком — слот освобождаем целиком (счётчик и ItemStorage синхронны)
+	ReleaseSlot(Index);
+	return true;
+}
+
+bool UCharacterInventoryComponent::MoveSlot(int32 FromIndex, int32 ToIndex)
+{
+	if (!InventorySlots.IsValidIndex(FromIndex) || !InventorySlots.IsValidIndex(ToIndex) || FromIndex == ToIndex)
+	{
+		return false;
+	}
+	if (!InventorySlots[FromIndex].Item.IsValid())
+	{
+		return false;
+	}
+
+	FInventorySlot& Source = InventorySlots[FromIndex];
+	FInventorySlot& Target = InventorySlots[ToIndex];
+
+	// Обмен содержимым (пустой/занятый — оба случая)
+	const TWeakObjectPtr<UInventoryItem> SwappedItem = Target.Item;
+	const int32 SwappedCount = Target.Count;
+
+	Target.Item = Source.Item;
+	Target.Count = Source.Count;
+	Source.Item = SwappedItem;
+	Source.Count = SwappedCount;
+
+	Target.UpdateSlotState();
+	Source.UpdateSlotState();
+	return true;
+}
+
+void UCharacterInventoryComponent::ReleaseSlot(int32 Index)
+{
+	if (!InventorySlots.IsValidIndex(Index))
+	{
+		return;
+	}
+
+	FInventorySlot& Slot = InventorySlots[Index];
+	RemoveFromStorage(Slot.Item.Get());
+	Slot.ClearSlot();
+	ItemsInInventory = FMath::Max(0, ItemsInInventory - 1);
+}
+
+void UCharacterInventoryComponent::RemoveFromStorage(UInventoryItem* Item)
+{
+	if (Item == nullptr)
+	{
+		return;
+	}
+
+	ItemStorage.RemoveSingleSwap(Item);
 }
 
 TArray<FInventorySlot> UCharacterInventoryComponent::GetAllItemsCopy() const
@@ -171,12 +241,16 @@ bool UCharacterInventoryComponent::DropItem(UInventoryItem* Item, int32 SlotInde
 	// Перенос состояния предмета (Count/патроны) в пикап
 	Item->CopyStateToPickable(Pickable);
 
-	// Слот на старте drag уже очищен; если предмет всё ещé лежит в слоте — чистим
+	// Единая точка: слот, ItemStorage и счётчик синхронны (было: слот уже пуст, счётчик не тронут)
 	if (InventorySlots.IsValidIndex(SlotIndex) && InventorySlots[SlotIndex].Item.Get() == Item)
 	{
-		InventorySlots[SlotIndex].ClearSlot();
+		ReleaseSlot(SlotIndex);
 	}
-	ItemsInInventory = FMath::Max(0, ItemsInInventory - 1);
+	else
+	{
+		// индекс слота потерян (drag чужой/неизвестен) — хотя бы снять сильную ссылку
+		RemoveFromStorage(Item);
+	}
 
 	if (IsValid(InventoryViewWidget))
 	{

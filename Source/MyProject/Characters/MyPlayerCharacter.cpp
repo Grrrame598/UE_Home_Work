@@ -410,7 +410,9 @@ bool AMyPlayerCharacter::PickUpItem(UInventoryItem* Item)
 		return false;
 	}
 
-	const bool bAdded = InventoryComponent->AddItem(Item, 1);
+	// Количество берём у предмета (из пикапа: InitFromPickable), а не жёсткое 1 —
+	// иначе слот с Count=1 vs Consume, который ест весь слот (фитбэк по HW10)
+	const bool bAdded = InventoryComponent->AddItem(Item, FMath::Max(1, Item->GetCount()));
 	if (bAdded)
 	{
 		UE_LOG(LogMyProject, Log, TEXT("[Inventory] %s подобрал %s"), *GetName(), *Item->GetDataTableID().ToString());

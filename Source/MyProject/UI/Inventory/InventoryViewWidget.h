@@ -27,6 +27,12 @@ public:
 	/** Связываем виджет с компонентом (вызывается при создании виджета) */
 	void SetOwningInventoryComponent(UCharacterInventoryComponent* InComponent) { OwningInventoryComponent = InComponent; }
 
+	/** Курсор над видимой областью инвентаря (сетка слотов). false → бросок за пределы окна = выброс */
+	bool IsCursorInsideWindow() const;
+
+	/** Точка броска над ЛЮБЫМ дочерним виджетом сетки (слот/кнопка). false → бросок мимо окна = выброс */
+	bool IsScreenPosOverSlots(const FVector2D& ScreenPos) const;
+
 protected:
 	/** В WBP_InventoryView GridPanel назвать ровно GridPanelItemSlots (BindWidget) */
 	UPROPERTY(meta = (BindWidget))
@@ -63,4 +69,7 @@ protected:
 
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+
+	/** ДЗ №10 шаг 4: drop на свободное место окна (мимо слотов) = ОСОЗНАННЫЙ выброс предмета в мир */
+	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 };

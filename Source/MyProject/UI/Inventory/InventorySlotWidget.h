@@ -42,6 +42,9 @@ protected:
 	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 	virtual void NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 
+	/** Курсор вне окна инвентаря (бросок за пределы окна = выброс) */
+	bool IsCursorOutsideView() const;
+
 private:
 	/** Слот, за который отвечает виджет (в массиве компонента инвентаря) */
 	FInventorySlot* LinkedSlot = nullptr;

@@ -64,6 +64,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	bool IsInitialized() const { return bInitialized; }
 
+	/** Сколько штук в одном экземпляре (переносится из пикапа в AddItem) */
+	UFUNCTION(BlueprintPure, Category = "Inventory")
+	int32 GetCount() const { return Count; }
+
+	UFUNCTION(BlueprintCallable, Category = "Inventory")
+	void SetCount(int32 NewCount) { Count = FMath::Max(1, NewCount); }
+
 	/** Заполнить предмет из строки DataTable */
 	void Initialize(const FName& ItemId, const FInventoryItemDescription& DescriptionIn);
 

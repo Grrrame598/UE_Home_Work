@@ -66,6 +66,12 @@ public:
 	/** Слот по индексу (drag&drop, сортировка — Э4/Э5) */
 	const FInventorySlot* GetSlot(int32 Index) const;
 
+	/** ДЗ №10 фитбэк: использовать слот по индексу (ПКМ) — Consume + корректный счётчик/хранение */
+	bool ConsumeSlot(int32 Index);
+
+	/** ДЗ №10 фитбэк: перенести предмет из слота From в слот To (drag). Пустой/занятый — обмен */
+	bool MoveSlot(int32 FromIndex, int32 ToIndex);
+
 	/** ДЗ №10 шаг 4 (СВОЁ): выбросить предмет (из payload drag) — спавн пикапа впереди по земле */
 	bool DropItem(UInventoryItem* Item, int32 SlotIndex = INDEX_NONE);
 
@@ -92,6 +98,12 @@ protected:
 
 	FInventorySlot* FindItemSlot(FName ItemID);
 	FInventorySlot* FindFreeSlot();
+
+	/** Единая точка освобождения слота: чистит слот, снимает сильную ссылку и уменьшает счётчик */
+	void ReleaseSlot(int32 Index);
+
+	/** Убрать объект предмета из ItemStorage (держит сильные ссылки, иначе растёт на каждый подбор) */
+	void RemoveFromStorage(UInventoryItem* Item);
 
 private:
 	UPROPERTY()
