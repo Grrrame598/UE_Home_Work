@@ -93,8 +93,10 @@ protected:
 
 	void CreateViewWidget(APlayerController* PlayerController);
 
-	/** ДЗ №10 шаг 4: точка спавна — LineTrace вперёд-вниз от персонажа */
-	FVector FindDropLocation() const;
+	/** ДЗ №10 шаг 4: точка спавна — LineTrace вперёд-вниз от персонажа (только по полу)
+	 *  Нашли пол — OutLocation = точка попадания; не нашли (обрыв/стена/промах) → false, выброс отменяется,
+	 *  чтобы предмет не спавнить в воздухе над пропастью. */
+	bool FindDropLocation(FVector& OutLocation) const;
 
 	FInventorySlot* FindItemSlot(FName ItemID);
 	FInventorySlot* FindFreeSlot();

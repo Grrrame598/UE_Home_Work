@@ -182,27 +182,42 @@ const FInventorySlot* UCharacterInventoryComponent::GetSlot(int32 Index) const
 
 // --- ДЗ №10 шаг 4 (СВОЁ): выброс предмета в мир ---
 
-FVector UCharacterInventoryComponent::FindDropLocation() const
+bool UCharacterInventoryComponent::FindDropLocation(FVector& OutLocation) const
 {
 	AActor* Owner = GetOwner();
-	if (Owner == nullptr)
+	UWorld* World = Owner != nullptr ? Owner->GetWorld() : nullptr;
+	if (World == nullptr)
 	{
-		return FVector::ZeroVector;
+		return false;
 	}
 
 	const FVector Start = Owner->GetActorLocation() + FVector(0.f, 0.f, 50.f);
 	const FVector Direction = Owner->GetActorForwardVector();
 	const FVector End = Start + Direction * 120.f - FVector(0.f, 0.f, 300.f);
 
+	// Канал Visibility + отсев по типу попадания: пол в проекте — StaticMeshActor с объектным типом
+	// ECC_WorldDynamic (1), а НЕ WorldStatic (0), и пикапы тоже сидят в Visibility (InteractionSphere).
+	// Проверка == ECC_WorldStatic / LineTraceSingleByObjectType отменяли ЛЮБОЙ выброс (лог: objType=1 comp=Floor_0).
 	FHitResult Hit;
-	FCollisionQueryParams Params(FName("InventoryDrop"), false, Owner);
-	if (Owner->GetWorld() != nullptr &&
-		Owner->GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(InventoryDrop), false, Owner);
+	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+
+	// Критерий пола: верхняя грань + это не сам персонаж и не чужой APickableItem
+	const AActor* HitActor = Hit.GetActor();
+	const bool bFloor = bHit && !Hit.bStartPenetrating && Hit.ImpactNormal.Z >= 0.5f
+		&& HitActor != nullptr && HitActor != Owner && !HitActor->IsA(APickableItem::StaticClass());
+	if (!bFloor)
 	{
-		return Hit.ImpactPoint + FVector(0.f, 0.f, 20.f);
+		UE_LOG(LogMyProject, Warning,
+			TEXT("[Inventory] Выброс отменён: нет пола под персонажем (hit=%d normal=%s objType=%d comp=%s)"),
+			bHit ? 1 : 0, *Hit.ImpactNormal.ToString(),
+			Hit.GetComponent() ? (int32)Hit.GetComponent()->GetCollisionObjectType() : -1,
+			*GetNameSafe(HitActor));
+		return false;
 	}
-	// не попали в пол — бросаем у ног
-	return Owner->GetActorLocation() + Direction * 80.f;
+
+	OutLocation = Hit.ImpactPoint + FVector(0.f, 0.f, 20.f);
+	return true;
 }
 
 bool UCharacterInventoryComponent::DropItem(UInventoryItem* Item, int32 SlotIndex)
@@ -227,10 +242,16 @@ bool UCharacterInventoryComponent::DropItem(UInventoryItem* Item, int32 SlotInde
 		return false;
 	}
 
-	const FVector Location = FindDropLocation();
+	FVector Location;
+	if (!FindDropLocation(Location))
+	{
+		return false; // нет пола — предмет остаётся в инвентаре (слот не тронут)
+	}
+
 	const FRotator Rotation(0.f, Owner->GetActorRotation().Yaw, 0.f);
 	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	// не спавнить, если в точке уже тесно (раньше AlwaysSpawn клал предмет внутрь другого)
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 
 	APickableItem* Pickable = World->SpawnActor<APickableItem>(Row->PickableActorClass, Location, Rotation, SpawnParams);
 	if (Pickable == nullptr)
