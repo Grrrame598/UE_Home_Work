@@ -4,6 +4,8 @@
 #include "UI/MyHUD.h"
 
 #include "Characters/MyPlayerCharacter.h"
+#include "Components/CharacterComponents/CharacterInventoryComponent.h"
+#include "UI/Inventory/InventoryViewWidget.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -174,6 +176,10 @@ void AMyPlayerController::SetupInputComponent()
 	if (ReloadAction)
 	{
 		EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &AMyPlayerController::OnReload);
+	}
+	if (InventoryAction)
+	{
+		EnhancedInputComponent->BindAction(InventoryAction, ETriggerEvent::Started, this, &AMyPlayerController::OnInventory);
 	}
 }
 
@@ -359,6 +365,14 @@ void AMyPlayerController::EnsureInputDefaults()
 		ReloadAction->bConsumeInput = false;
 	}
 
+	// ДЗ №10: инвентарь — клавиша I (лекция Recording 19)
+	if (!InventoryAction)
+	{
+		InventoryAction = NewObject<UInputAction>(this, TEXT("IA_Inventory"));
+		InventoryAction->ValueType = EInputActionValueType::Boolean;
+		InventoryAction->bConsumeInput = false;
+	}
+
 	if (!WeaponMappingContext)
 	{
 		WeaponMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Weapon"));
@@ -378,6 +392,14 @@ void AMyPlayerController::EnsureInputDefaults()
 
 		// Перезарядка: F (R занят переключением типа выстрела)
 		WeaponMappingContext->MapKey(ReloadAction, EKeys::F);
+	}
+
+	// ДЗ №10: инвентарь по I. Ключ мапим в GroundMappingContext ИЛИ отдельного —
+	// если Ground уже создан выше, мапим туда же; чтобы не зависеть от порядка, мапим в оба
+	// безопасно: Enhanced Input суммирует контексты, дубль привязки не ломает.
+	if (GroundMappingContext)
+	{
+		GroundMappingContext->MapKey(InventoryAction, EKeys::I);
 	}
 }
 
@@ -531,5 +553,38 @@ void AMyPlayerController::OnReload()
 	if (MyCharacter)
 	{
 		MyCharacter->ReloadWeapon();
+	}
+}
+
+// ДЗ №10: I открывает/закрывает инвентарь; вход переключается GameAndUI + курсор
+void AMyPlayerController::OnInventory()
+{
+	if (MyCharacter == nullptr)
+	{
+		return;
+	}
+
+	MyCharacter->UseInventory();
+
+	const UCharacterInventoryComponent* Inventory = MyCharacter->GetInventoryComponent();
+	const bool bVisible = Inventory != nullptr && Inventory->IsViewVisible();
+
+	bShowMouseCursor = bVisible;
+
+	if (bVisible)
+	{
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		// ДЗ №10: без фокуса на виджете GameAndUI съедает I — окно не закрывается
+		if (UInventoryViewWidget* View = Inventory->GetViewWidget())
+		{
+			InputMode.SetWidgetToFocus(View->TakeWidget());
+		}
+		SetInputMode(InputMode);
+	}
+	else
+	{
+		SetInputMode(FInputModeGameOnly());
 	}
 }

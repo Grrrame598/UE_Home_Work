@@ -156,4 +156,12 @@ private:
 
 	/** Оружие в руках? */
 	bool bIsEquipped = false;
+
+	/**
+	 * Что уже применено визуально: слот + число предметов в момент применения.
+	 * Нужно, чтобы OnRep_CurrentSlot (приходит и репликой, и из BeginPlay, и из RetryRefreshItems)
+	 * не дёргал EquipItem/UnequipItem второй раз — повторный AttachToComponent ломает привязку.
+	 */
+	EEquipableItemType AppliedSlot = EEquipableItemType::None;
+	int32 AppliedItemsNum = -1;
 };

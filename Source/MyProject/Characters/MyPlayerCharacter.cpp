@@ -3,7 +3,8 @@
 #include "Characters/MyPlayerCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CharacterComponents/CharacterAttributesComponent.h"
-#include "Animation/AnimInstance.h"
+#include "Components/CharacterComponents/CharacterInventoryComponent.h"
+#include "Inventory/Items/InventoryItem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -32,6 +33,7 @@
 #include "GameModes/MyPlayerController.h"
 #include "UI/MyHUD.h"
 #include "Engine/OverlapResult.h"
+#include "Actors/Interactive/Pickables/PickableItem.h"
 #include "Net/UnrealNetwork.h"
 
 // ---------------------------------------------------------------------------
@@ -240,6 +242,9 @@ AMyPlayerCharacter::AMyPlayerCharacter(const FObjectInitializer& ObjectInitializ
 	// Атрибуты персонажа (A3): HP и стамина
 	CharacterAttributesComponent = CreateDefaultSubobject<UCharacterAttributesComponent>(TEXT("CharacterAttributes"));
 
+	// ДЗ №10: инвентарь (Capacity 16, виджет WBP_InventoryView задаётся в BP персонажа)
+	InventoryComponent = CreateDefaultSubobject<UCharacterInventoryComponent>(TEXT("InventoryComponent"));
+
 	// Существующие меш и AnimBP проекта (Manny)
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> SKManny(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny.SKM_Manny"));
 	if (SKManny.Succeeded())
@@ -261,6 +266,8 @@ AMyPlayerCharacter::AMyPlayerCharacter(const FObjectInitializer& ObjectInitializ
 void AMyPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// HW10: все пикапы в мире — координаты и расстояние до игрока (убран ZOND)
 
 	// Шаблонный меш манекена — самая частая причина «персонаж-невидимка» и кривой анимации
 	if (!GetMesh() || !GetMesh()->GetSkeletalMeshAsset())
@@ -332,23 +339,34 @@ void AMyPlayerCharacter::Interact()
 
 		if (AActor* HitActor = Hit.GetActor())
 		{
-			if (HitActor->Implements<UInteractiveActor>())
+			// ДЗ №10 (фикс детерминированности подбора): пикапы свипом НЕ берём —
+			// иначе подбирался предмет в 4 м по взгляду (стоя спиной). Пикапы — только оверлап-сферой рядом.
+			if (HitActor->IsA(APickableItem::StaticClass()))
+			{
+			}
+			else if (HitActor->Implements<UInteractiveActor>())
 			{
 				// BlueprintNativeEvent нельзя звать напрямую (ассерт движка) — только через Execute_
 				IInteractiveActor::Execute_Interact(HitActor, this);
 				return;
 			}
-
-			UE_LOG(LogMyProject, Warning, TEXT("[Interact] %s не реализует IInteractiveActor"), *HitActor->GetName());
+			else
+			{
+				UE_LOG(LogMyProject, Warning, TEXT("[Interact] %s не реализует IInteractiveActor"), *HitActor->GetName());
+			}
 		}
 	}
 
 	// 2) Запасной вариант: оверлап сферой вокруг персонажа. Если смотрим в стену рядом с дверью
 	//    или камера смотрит мимо — ближайший интерактивный актор в радиусе всё равно откроется.
 	TArray<FOverlapResult> Overlaps;
-	const FVector SphereCenter = GetActorLocation() + FVector(0.f, 0.f, InteractTraceRadius);
+	// HW10: центр сферы — на уровне ног персонажа (пикапы лежат на полу, Z≈40-50:
+	// при центре +80 по вертикали до них было 127 см и сфера R=150 по диагонали не доставала)
+	const FVector SphereCenter = GetActorLocation() + FVector(0.f, 0.f, -50.f);
 
-	if (GetWorld()->OverlapMultiByChannel(Overlaps, SphereCenter, FQuat::Identity, ECC_Visibility, TraceShape, Params))
+	const bool bAnyOverlap = GetWorld()->OverlapMultiByChannel(Overlaps, SphereCenter, FQuat::Identity, ECC_Visibility, TraceShape, Params);
+
+	if (bAnyOverlap)
 	{
 		AActor* BestActor = nullptr;
 		float BestDistSq = TNumericLimits<float>::Max();
@@ -363,6 +381,7 @@ void AMyPlayerCharacter::Interact()
 			}
 
 			const float DistSq = FVector::DistSquared(Candidate->GetActorLocation(), GetActorLocation());
+
 
 			if (DistSq < BestDistSq)
 			{
@@ -380,6 +399,42 @@ void AMyPlayerCharacter::Interact()
 	}
 
 	UE_LOG(LogMyProject, Log, TEXT("[Interact] %s: интерактивный объект не найден"), *GetName());
+}
+
+// ДЗ №10: подобрать предмет в инвентарь (вызывается Pickable-акторами по E).
+// Возвращает true, если предмет реально лёг в слот (тогда актор себя Destroy-ит).
+bool AMyPlayerCharacter::PickUpItem(UInventoryItem* Item)
+{
+	if (Item == nullptr || InventoryComponent == nullptr)
+	{
+		return false;
+	}
+
+	// Количество берём у предмета (из пикапа: InitFromPickable), а не жёсткое 1 —
+	// иначе слот с Count=1 vs Consume, который ест весь слот (фитбэк по HW10)
+	const bool bAdded = InventoryComponent->AddItem(Item, FMath::Max(1, Item->GetCount()));
+	if (bAdded)
+	{
+		UE_LOG(LogMyProject, Log, TEXT("[Inventory] %s подобрал %s"), *GetName(), *Item->GetDataTableID().ToString());
+	}
+	return bAdded;
+}
+
+// ДЗ №10: открыть/закрыть инвентарь (клавиша I). InputMode переключает контроллер.
+void AMyPlayerCharacter::UseInventory()
+{
+	if (InventoryComponent == nullptr)
+	{
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(Controller);
+	if (PC == nullptr)
+	{
+		return;
+	}
+
+	InventoryComponent->ToggleViewInventory(PC);
 }
 
 void AMyPlayerCharacter::Move(const FInputActionValue& Value)

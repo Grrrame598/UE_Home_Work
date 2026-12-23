@@ -208,9 +208,12 @@ void UCharacterEquipmentComponent::ApplySlot(EEquipableItemType ItemType)
 		return;
 	}
 
+	// РЕГРЕССИЯ ДЗ №9: раньше здесь звался EquipItem, а следом репликация CurrentSlot
+	// вызывает OnRep_CurrentSlot -> EquipItem ВТОРОЙ раз. Повторный AttachToComponent
+	// ломает привязку: в руке остаётся предыдущий визуал, кобура/спина пустеют.
+	// На авторитете OnRep сам не приходит — зовём его явно и один раз.
 	CurrentSlot = ItemType;
-	EquipItem(ItemType);
-	bIsEquipped = true;
+	OnRep_CurrentSlot();
 }
 
 void UCharacterEquipmentComponent::Unequip()
@@ -457,6 +460,17 @@ void UCharacterEquipmentComponent::OnRep_CurrentSlot()
 	}
 
 	RefreshItemsFromReplicated();
+
+	// ПОВТОРНЫЙ ВХОД (BeginPlay зовёт OnRep явно, плюс репликация того же кадра, плюс
+	// RetryRefreshItems): два EquipItem подряд на один слот = повторный AttachToComponent
+	// и пропажа визуала в кобуре/на спине. Тот же слот применяем один раз.
+	if (AppliedSlot == CurrentSlot && AppliedItemsNum == Items.Num())
+	{
+		return;
+	}
+
+	AppliedSlot = CurrentSlot;
+	AppliedItemsNum = Items.Num();
 
 	for (const TPair<EEquipableItemType, TObjectPtr<AEquipableItem>>& Pair : Items)
 	{

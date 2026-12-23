@@ -150,11 +150,11 @@ protected:
 
 	/** Дальность взаимодействия по E, см */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character | Interaction")
-	float InteractTraceDistance = 300.f;
+	float InteractTraceDistance = 400.f;
 
 	/** Радиус сферы при E, см — прощает неточное прицеливание */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character | Interaction", meta = (ClampMin = "1.0"))
-	float InteractTraceRadius = 60.f;
+	float InteractTraceRadius = 150.f;
 
 	/** Можно ли сейчас бежать (не в воде, не в приседе, есть стамина) */
 	UFUNCTION(BlueprintPure, Category = "Character | Movement")
@@ -206,6 +206,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Character | Interaction")
 	void Interact();
 
+	/** ДЗ №10: положить предмет в инвентарь (иначе false — нет места) */
+	UFUNCTION(BlueprintCallable, Category = "Character | Inventory")
+	bool PickUpItem(class UInventoryItem* Item);
+
+	/** ДЗ №10: открыть/закрыть инвентарь (клавиша I) */
+	UFUNCTION(BlueprintCallable, Category = "Character | Inventory")
+	void UseInventory();
+
 	/** A5: перезарядка текущего оружия (F) */
 	UFUNCTION(BlueprintCallable, Category = "Character | Weapon")
 	void ReloadWeapon();
@@ -234,6 +242,9 @@ public:
 	/** Returns CharacterAttributesComponent subobject (HP, стамина) **/
 	FORCEINLINE class UCharacterAttributesComponent* GetCharacterAttributesComponent() const { return CharacterAttributesComponent; }
 
+	/** ДЗ №10: компонент инвентаря */
+	FORCEINLINE class UCharacterInventoryComponent* GetInventoryComponent() const { return InventoryComponent; }
+
 	/**
 	 * Включает/выключает режим стрейфа (как в референсном проекте: bIsStrafing = !bOrientRotationToMovement).
 	 * В стрейфе корпус всегда смотрит по камере (bUseControllerRotationYaw = true), а WASD уводит
@@ -255,6 +266,10 @@ public:
 	/** Компонент атрибутов: HP и стамина (A3) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Components")
 	class UCharacterAttributesComponent* CharacterAttributesComponent;
+
+	/** ДЗ №10: инвентарь слотов (подбор/выброс/сортировка) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character | Components")
+	class UCharacterInventoryComponent* InventoryComponent;
 
 	/** ДЗ №9: подтягивание на уступ (mantle). bForce — пропустить CanMantle (вызов с сервера) */
 	void Mantle(bool bForce = false);

@@ -55,6 +55,9 @@ public:
 	/** Лечение (зона восстановления, B2) */
 	void RestoreHealth(float Amount);
 
+	/** ДЗ №10: адреналин из инвентаря — мгновенно восстановить стамину */
+	void RestoreStamina(float Amount);
+
 	/** HP в процентах (0..1) — для прогресс-бара HUD */
 	UFUNCTION(BlueprintPure, Category = "Attributes")
 	float GetHealthPercent() const;
